@@ -154,3 +154,17 @@ def test_builder_has_no_matplotlib():
 @pytest.mark.parametrize("nb,expect", [(40, 4), (20, 4), (30, 4), (12, 3), (50, 4), (60, 0), (7, 0), (8, 3)])
 def test_minors(nb, expect):
     assert ob._minors(nb) == expect
+
+
+def test_long_name_two_panels_keep_distinct_books(tmp_path):
+    # H9 审查：名字长于 28 字符时两图不能截成同一个工作簿名（否则矩阵 CSV 互相覆盖）
+    a, b = _item("A", 2.0, 1.0), _item("B", 2.5, 3.0)
+    fig, _ = pf.wavelet_fig([a, b])
+    try:
+        sp = oe.figure_spec(fig, tmp_path, "pubfig_WT_IrTa50_insitu-IrTa200_A", kind="wavelet")
+    finally:
+        plt.close(fig)
+    books = [g["book"] for g in sp["graphs"]]
+    assert len(set(books)) == 2 and all(len(x) <= 28 for x in books)
+    m0, m1 = (np.loadtxt(g["matrix_csv"], delimiter=",") for g in sp["graphs"])
+    assert m0 == pytest.approx(a["W"], rel=1e-12) and m1 == pytest.approx(b["W"], rel=1e-12)

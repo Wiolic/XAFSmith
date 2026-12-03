@@ -149,6 +149,15 @@ def _contour_graph(cont, out_dir, book, ax, png):
                 png=str((Path(out_dir) / f"{book}_origin.png").resolve()) if png else None)
 
 
+def _book(name, ai, n):
+    """工作簿 / 矩阵 CSV 名（≤ 28 字符）：多图时先截名字再加 _序号，长名字下各图不会截成同一个名字"""
+    base = re.sub(r"[^\w]+", "_", name)
+    if n == 1:
+        return base[:28]
+    sfx = f"_{ai + 1}"
+    return base[:28 - len(sfx)] + sfx
+
+
 def figure_spec(fig, out_dir, name, kind="", png=False):
     """从 matplotlib 图取曲线与坐标轴，写 CSV，返回 builder 用的说明（每个坐标轴一张 Origin 图）"""
     out_dir = Path(out_dir)
@@ -158,7 +167,7 @@ def figure_spec(fig, out_dir, name, kind="", png=False):
     for ai, ax in enumerate(axes):
         cont = getattr(ax, "_xafsmith_contour", None)
         if cont is not None:                      # H5：小波等高线图 → 一张 Origin 等高线图（矩阵 + 逐级颜色）
-            book = re.sub(r"[^\w]+", "_", f"{name}_{ai + 1}" if len(axes) > 1 else name)[:28]
+            book = _book(name, ai, len(axes))
             graphs.append(_contour_graph(cont, out_dir, book, ax, png))
             continue
         ebar, caps, ebar_labels = _errorbar_parts(ax)          # C2：误差棒图的端帽线不是曲线；数据线即使只有 2 个点也保留
@@ -166,7 +175,7 @@ def figure_spec(fig, out_dir, name, kind="", png=False):
                  if id(ln) not in caps and (len(np.atleast_1d(ln.get_xdata())) > 2 or id(ln) in ebar)]
         if not lines:
             continue
-        book = re.sub(r"[^\w]+", "_", f"{name}_{ai + 1}" if len(axes) > 1 else name)[:28]
+        book = _book(name, ai, len(axes))
         cols, data, spec_lines = [], {}, []
         # XANES：预览图横轴是 E − E0，Origin 工程里一律用能量 E（eV）
         shift = 0.0
@@ -314,7 +323,6 @@ def export(fig, out_dir, name, kind="", use_originpro=None, png=False):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if fallback is not None:
-        for f in out_dir.glob("*.opju"):         # 半成品工程不留
-            f.unlink(missing_ok=True)
+        Path(spec["out"]).unlink(missing_ok=True)      # 半成品工程不留（只删本次的，不动文件夹里别的工程）
         return _export_script(fig, out_dir, name, kind, png, reason=fallback)
     return dict(mode="originpro", opju=spec["out"], script=None, folder=str(out_dir.resolve()), reason=None)
