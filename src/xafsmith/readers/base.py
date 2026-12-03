@@ -24,6 +24,14 @@ class ReadError(DataError):
         super().__init__(f"{zh}（{self.en}）" if en else zh)
 
 
+class NoColumnNamesError(ReadError):
+    """文件没有列名，且不能自动按“能量、μ(E)”两列读入：需要用户指定列映射（载入页会打开列映射向导）。"""
+
+    def __init__(self):
+        super().__init__("文件没有列名，请在列映射向导里指定各列",
+                         "The file has no column names; map the columns in the column wizard")
+
+
 class Reader:
     """格式 reader 基类。detect 返回 0–100 的置信度；read 返回 Group 列表。"""
     name = ""
@@ -247,23 +255,41 @@ def table_to_group(path, fmt, pre, data, names, units, columns=None, mode=None, 
     guessed, warnings = list(guessed or []), list(warnings or [])
     ncols = data.shape[1]
     hint = None
+    headerless = False
     if columns:
         roles = user_roles(columns, names, ncols)
         mode = mode or columns.get("mode")
     else:
         if names is None:
-            raise ReadError("没有识别到列名行，请指定列映射（能量、I0、It / If 或 μ 所在列）",
-                            "No column-name line found; specify the column mapping")
-        roles, w, hint = auto_roles(names)
-        warnings += w
+            if ncols != 2:
+                raise NoColumnNamesError()
+            roles, headerless = {"energy": [0], "mu": [1]}, True          # H3a：无列名两列 = 能量、μ(E)
+            guessed.append("columns")
+            warnings.append("文件没有列名：按第 1 列能量、第 2 列 μ(E) 读入，请核对"
+                            " / no column names: read column 1 as energy, column 2 as μ(E); please check")
+        else:
+            roles, w, hint = auto_roles(names)
+            warnings += w
     if "energy" not in roles:
         raise ReadError(f"没有找到能量列，文件中的列名：{names}", f"No energy column; columns: {names}")
     ie = roles["energy"][0]
-    energy = _energy_to_ev(data[:, ie], names[ie] if names else "", units[ie] if units else "", guessed)
-    d = np.diff(energy)
-    if strict_energy and len(d) and (d < 0).any() and (d > 0).any() and (d < 0).mean() > 0.02:
-        raise ReadError("能量列不单调（既有上升又有下降），可能选错了列或文件含多段扫描",
-                        "Energy column is not monotonic (wrong column or multi-scan file?)")
+    try:
+        energy = _energy_to_ev(data[:, ie], names[ie] if names else "", units[ie] if units else "", guessed)
+        d = np.diff(energy)
+        if strict_energy and len(d) and (d < 0).any() and (d > 0).any() and (d < 0).mean() > 0.02:
+            raise ReadError("能量列不单调（既有上升又有下降），可能选错了列或文件含多段扫描",
+                            "Energy column is not monotonic (wrong column or multi-scan file?)")
+        if headerless:                  # 接受条件：能量跨度 ≤ 3000 eV，且找得到吸收边候选（给了元素时要找到该元素的边）
+            _, _, cands = guess_element_edge(energy, data[:, 1])
+            if (float(np.ptp(energy)) > 3000 or not cands
+                    or (element is not None and not any(c[0] == element for c in cands))):
+                raise NoColumnNamesError()
+    except NoColumnNamesError:
+        raise
+    except ReadError as ex:
+        if headerless:
+            raise NoColumnNamesError() from ex
+        raise
 
     def col(r):
         return None if r not in roles else data[:, roles[r][0]]
