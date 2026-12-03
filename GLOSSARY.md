@@ -39,3 +39,13 @@ _Avoid_: second component, phase B
 **Trend order** (趋势顺序):
 The user-chosen order of samples along the trend plot's x axis, stored with the fit; without it the order comes from the sequence variable.
 _Avoid_: sort order, sample order
+
+## FEFF
+
+**Path preview** (路径预览):
+The theoretical χ(R) (or χ(k)) of one or more FEFF paths drawn with fixed nominal parameters (S0² = 1, N = degeneracy, ΔE0 = ΔR = 0, an editable σ²), optionally over a reference sample's experimental |χ(R)|; it shows where a path lands before any fit.
+_Avoid_: path shape, single-path plot, 路径形状, 单路径图
+
+**Reference sample** (参照样品):
+In a path preview, the project sample whose Fourier-transform settings are used and whose experimental |χ(R)| may be overlaid.
+_Avoid_: comparison sample, data sample
