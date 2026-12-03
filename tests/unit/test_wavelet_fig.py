@@ -172,3 +172,32 @@ def test_cli_parser_accepts_wavelet_options():
     assert a.kind == "wavelet" and a.wavelet == "cauchy" and a.shared and a.maxima and a.reverse and a.cmap == "gray"
     b = cli.build_parser().parse_args(["figure", "--kind", "chik", "--samples", "A"])
     assert b.size is None and b.kweight is None
+
+
+def test_cli_origin_flag_script_mode(cli_env, monkeypatch, capsys):
+    """--origin：走 origin_export.export（没有 originpro 时 script 模式），工程文件夹在 PUBFIGS/origin/ 下；每个谱一个 contour graph"""
+    import json
+
+    from xafsmith import cli, origin_export as oe
+    monkeypatch.setattr(oe, "originpro_available", lambda: False)
+    cli.cmd_figure(_ns(name="o", samples=["A", "B"], shared=True, maxima=True, origin=True))
+    out = capsys.readouterr().out
+    assert "Origin: mode=script" in out and "build_origin.py" in out
+    d = cli_env / "origin" / "o_WT_A-B"
+    sp = json.loads((d / "spec.json").read_text(encoding="utf-8"))
+    assert [g["type"] for g in sp["graphs"]] == ["contour", "contour"]
+    assert sp["graphs"][0]["levels"] == sp["graphs"][1]["levels"]
+    assert (d / "build_origin.py").is_file()
+    a = cli.build_parser().parse_args(["figure", "--kind", "chik", "--samples", "A", "--origin"])
+    assert a.origin is True and cli.build_parser().parse_args(["figure", "--kind", "chik", "--samples", "A"]).origin is False
+
+
+def test_cli_origin_flag_other_kind(cli_env, monkeypatch):
+    """--origin 对曲线图种同样可用（这里 mock 掉 export，只看调用参数）"""
+    from unittest.mock import MagicMock
+
+    from xafsmith import cli, origin_export as oe
+    ex = MagicMock(return_value=dict(mode="script", opju=None, script=str(cli_env / "x.py"), folder=str(cli_env), reason=None))
+    monkeypatch.setattr(oe, "export", ex)
+    cli.cmd_figure(_ns(name="o2", origin=True))
+    assert ex.call_args.kwargs == dict(kind="wavelet") and ex.call_args.args[1].parent == cli_env / "origin"

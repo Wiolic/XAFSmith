@@ -31,7 +31,7 @@
   xafsmith diagnose <模型名>              拟合诊断：残差/噪声、毛刺定位、分段失配与建议
 
 导出：
-  xafsmith figure --kind chir --samples A B [--size double --kweight 2]   期刊图（xanes/deriv/chik/chir/fit/wavelet）→ output/figs/journal/
+  xafsmith figure --kind chir --samples A B [--size double --kweight 2] [--origin]   期刊图（xanes/deriv/chik/chir/fit/wavelet）→ output/figs/journal/；--origin 另导出 Origin 工程
   xafsmith summary                       一键汇总报告（Excel + HTML）→ output/reports/
   xafsmith si [--fits "样品|模型" ...] [--lang en]   SI 用拟合方法文本 + 参数表 → output/reports/
 
@@ -834,6 +834,25 @@ def _figure_wavelet(a, size):
                           maxima=pts if a.maxima else None, kind=kind, eta=eta, sigma=sigma)
 
 
+def _figure_origin(fig, a, name):
+    """--origin：同一张图另导出 Origin 工程（output/figs/journal/origin/<名字_种类_样品>/；与图片导出页同一套命名与函数）"""
+    from . import origin_export as oe, paths
+    stem = oe.export_stem(name, a.kind, a.samples or [a.model or ""])
+    od = oe.unique_dir(paths.PUBFIGS / "origin", stem)
+    try:
+        r = oe.export(fig, od, od.name, kind=a.kind)
+    except Exception as ex:      # noqa: BLE001
+        print(f"Origin 导出失败 / Origin export failed: {type(ex).__name__}: {ex}", file=sys.stderr)
+        sys.exit(1)
+    print(f"Origin: mode={r['mode']}")
+    if r["mode"] == "originpro":
+        print("→", paths.rel(Path(r["opju"])))
+    else:
+        print("→", paths.rel(Path(r["script"])), "（在 Origin 脚本窗口运行 / run in Origin's script window）")
+        if r.get("reason"):
+            print("reason:", r["reason"])
+
+
 def cmd_figure(a):
     import datetime
     import re as _re
@@ -879,6 +898,8 @@ def cmd_figure(a):
     print("图注 / caption:", cap)
     for f in files:
         print("→", paths.rel(f))
+    if getattr(a, "origin", False):
+        _figure_origin(fig, a, name)
     if files.failed:        # H2：失败的格式不影响其余；有任何失败则退出码 1
         print("未保存 / not saved: " + "; ".join(f"{fm}（{why}）" for fm, why in files.failed), file=sys.stderr)
         sys.exit(1)
@@ -1081,6 +1102,8 @@ def build_parser():
     p.add_argument("--shared", action="store_true", help="wavelet：两图共用色标")
     p.add_argument("--maxima", action="store_true", help="wavelet：标出各 R 区间的极大值（+）")
     p.add_argument("--windows", help='wavelet：R 区间，如 "1-2;2-3.6"（缺省 1.0-2.0; 2.0-3.6）')
+    p.add_argument("--origin", action="store_true",
+                   help="同时导出 Origin 工程 → output/figs/journal/origin/（本机有 Origin 时 .opju，否则数据 + build_origin.py）")
     p.set_defaults(f=cmd_figure)
     p = sp.add_parser("si", help="SI 用 EXAFS 拟合方法文本 + 参数表（来自已保存的拟合）")
     p.add_argument("--fits", nargs="+", help="“样品|模型”，默认全部；--list 列出可选项")
