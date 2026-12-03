@@ -4,7 +4,7 @@
 [语义化版本](https://semver.org/lang/zh-CN/)。
 All notable changes are recorded here (format: Keep a Changelog; versioning: SemVer).
 
-## [未发布 / Unreleased]
+## [1.5.0] — 2026-12-03
 
 修复安装包导不出 SVG / PDF 与 Origin 工程的问题；多种格式一起导出时一种失败不再中断；能读入没有列名的两列数据与 Athena 多列导出；图片导出加小波变换图（可直接导出 Origin 等高线图）；FEFF 页可预览单条路径。拟合、LCF、QC、校准的数值不变；已能识别的文件读出结果逐位不变。
 Fixes the installer failing to export SVG / PDF and Origin projects; exporting several formats no longer stops at the first failure; headerless two-column data and Athena multicolumn exports can be read; Figure export gains wavelet figures (with direct export to Origin contour graphs); the FEFF page previews individual paths. Numbers of fits, LCF, QC and calibration are unchanged, and files that were recognised before read back bit for bit identically.
