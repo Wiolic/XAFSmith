@@ -55,7 +55,7 @@ A beamtime gave you dozens of spectra: put the files in a folder, **Scan and reg
 
 ### ③ Direct export to Origin
 
-On the **Figure export** page, choose the spectra and the plot type (XANES, χ(k), |χ(R)|, fit overlays, trend plots …) and XAFSmith writes an Origin project (.opju) with journal formatting: layer size, font sizes, line widths and ticks are consistent, and you can keep editing in Origin. Without Origin, export single- or double-column TIFF, PNG, SVG or PDF at 600 dpi with an English caption drafted for you; 24 palettes, and standards are drawn in grey automatically.
+On the **Figure export** page, choose the spectra and the plot type (XANES, χ(k), |χ(R)|, fit overlays, trend plots, wavelet contour maps …) and XAFSmith writes an Origin project (.opju) with journal formatting: layer size, font sizes, line widths and ticks are consistent, and you can keep editing in Origin. Without Origin, export single- or double-column TIFF, PNG, SVG or PDF at 600 dpi with an English caption drafted for you; 24 palettes, and standards are drawn in grey automatically.
 
 ![Exported Origin graphs](docs/images/en/origin_export.png)
 
@@ -68,11 +68,11 @@ On the **Figure export** page, choose the spectra and the plot type (XANES, χ(k
 ### And more
 
 - **AI assistant**: a project is a standard folder with instructions written for AI (`AGENTS.md`). The AI runs each step as a command, and every result can be checked, edited and rerun in the GUI. See [Connecting an AI assistant](#connecting-an-ai-assistant-step-by-step) below.
-- **FEFF**: one-click calculation from a CIF or a built-in structure; FEFF6L (seconds) and FEFF8L (self-consistent potentials) are built in and can be compared directly, with no separate FEFF installation.
+- **FEFF**: one-click calculation from a CIF or a built-in structure; FEFF6L (seconds) and FEFF8L (self-consistent potentials) are built in and can be compared directly, with no separate FEFF installation. Click a path in the path table to preview where it falls in R and what it looks like; select several to see their sum, with the measured spectrum overlaid.
 - **Detailed fit**: Artemis-style path and parameter tables, with the coordination number N among the first columns so it is easy to change. Multi-dataset joint fits (parameters with the same name are shared); restraints (priors such as a known S0² or two similar σ²); multiple-scattering ΔR / σ² constraints suggested from the FEFF path geometry; Debye / Einstein σ² temperature models; a saved model runs over a whole set of samples at once.
 - **Fit quality**: every fit is checked item by item (R-factor, number of variables, residual vs noise, errors, bounds, ΔE0, σ², ΔR, correlations); plus fit diagnostics (k-space residual, automatic glitch location, segment mismatch), robustness checks, F-tests and a model-comparison table.
 - **Series of samples**: trend page and trend figure of a joint fit (N, R, σ², ΔE0, edge position with 1σ error bars, exportable to Origin).
-- **Wavelet transform** (Morlet / Cauchy): separate light and heavy scatterers and overlapping shells, read the k of the maximum in each R range, export data and figures in one click.
+- **Wavelet transform** (Morlet / Cauchy): separate light and heavy scatterers and overlapping shells, read the k of the maximum in each R range, export data and figures in one click; Figure export adds 8 colour maps, a shared colour scale for two samples and direct export to Origin contour graphs.
 - **XANES**: edge position, white line, oxidation-state calibration, pre-edge peak fitting; XANES / χ(k) linear combination fitting (with combinatorial search).
 - **Cross-check with Athena / Artemis**: one-click Athena project export (.prj) carrying XAFSmith's processing parameters.
 - **Also**: sample-preparation planner (pellet calculator, interfering-edge screening), edge lookup (edges, fluorescence lines, filters), visual deglitching, a built-in XAFS primer, Chinese and English interface, in-app updates.
@@ -260,8 +260,8 @@ All guides are also available in the app under **Help** (Chinese and English).
 
 ## Supported data
 
-- Auto-detected formats: Beijing SR Facility (BSRF) text, **XDI**, Athena text (`.xmu`), XDAC, Athena projects (`.prj`);
-- generic column text: energy / I0 / It / If / μ are matched **by column name** (not position); if a name is not recognised you are asked to map it — the software does not guess;
+- Auto-detected formats: Beijing SR Facility (BSRF) text, **XDI**, Athena text (`.xmu`), XDAC, Athena projects (`.prj`), Athena multicolumn exports (μ(E) / norm(E), one spectrum per column);
+- generic column text: energy / I0 / It / If / μ are matched **by column name**; a file of just two numeric columns without names is read as energy and μ(E) and you are asked to check it, any other file without column names opens the column mapping wizard for you to assign the columns — the software does not guess; separators, comment lines and encodings are handled automatically;
 - transmission / fluorescence is detected automatically; when a file has both raw channels and a μ column, μ is always computed from the channels and cross-checked against the file's μ column;
 - other facilities' formats: send a sample file to the developer to have it added (`xafsmith inspect <file>` shows how a file is recognised).
 
