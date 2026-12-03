@@ -3,12 +3,13 @@
 不凭记忆写格式：只加入有真实样例文件可测的格式（见 tests/data/demo_project/SOURCES.md）。
 """
 from xafsmith import logs
+import os
 import re
 from pathlib import Path
 
 import numpy as np
 
-from .base import (ReadError, Reader, header_names, make_group, nearest_edge, read_text,
+from .base import (ReadError, Reader, auto_roles, header_names, make_group, nearest_edge, read_text,
                    split_table, table_to_group)
 
 _BSRF_ELEM = re.compile(r"Element:\s*([A-Z][a-z]?)\s*,\s*([\d.]+)\s*eV\s*,\s*(.*)$")
@@ -274,6 +275,24 @@ class ColumnsReader(Reader):
     suffixes = (".dat", ".txt", ".csv", ".chi")
 
     def detect(self, path, head):
+        text = head
+        try:
+            if not head.endswith("\n") and os.path.getsize(path) > 4096:     # head 可能在行中间截断：丢掉最后一行
+                text = head.rsplit("\n", 1)[0]
+        except OSError:
+            pass
+        try:
+            pre, data = split_table(text)
+        except ReadError:
+            data = None
+        if data is not None:
+            names, _units = header_names(pre, data.shape[1])
+            if names:
+                roles, _w, _hint = auto_roles(names)
+                if "energy" in roles and ("mu" in roles or ("i0" in roles and ("it" in roles or "if" in roles))):
+                    return 30
+            elif data.shape[1] >= 2 and data.shape[0] >= 3:       # 无列名：交给 table_to_group 决定读入或报错
+                return 30
         n = 0
         for line in head.splitlines():
             try:
