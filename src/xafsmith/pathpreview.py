@@ -290,7 +290,9 @@ def draw_preview(ax, pv: PathPreview, view: str = "mag", overlay_exp: bool = Tru
     if len(pv.labels) >= 2:
         ax.plot(x, ysum, color="black", lw=2.4, label="Σ " + ("和" if zh else "sum"))
     if view == "mag" and overlay_exp and pv.exp is not None:
-        ax.plot(pv.exp[0], pv.exp[1], color="0.55", lw=1.4, label="exp")
+        ref = pv.ft_source[len("sample:"):].split("（")[0].strip() if pv.ft_source.startswith("sample:") else ""
+        ax.plot(pv.exp[0], pv.exp[1], color="0.55", lw=1.4,
+                label=(("实验 " if zh else "exp. ") + ref) if ref else ("实验" if zh else "exp."))
     if view != "k":
         ax.set_xlim(0, 6)
     ax.set_xlabel(xl)
