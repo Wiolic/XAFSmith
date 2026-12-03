@@ -17,7 +17,18 @@ datas += collect_data_files("xafsmith", includes=["structures_builtin/*"])
 datas += collect_data_files("pymatgen")
 hiddenimports += collect_submodules("pymatgen.core") + collect_submodules("pymatgen.symmetry") \
     + ["pymatgen.io.cif", "pymatgen.io.feff"]
-hiddenimports += ["matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg", "PySide6.QtSvg"]
+hiddenimports += ["matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg", "PySide6.QtSvg",
+                  # 图片导出存 SVG / PDF / EPS 用到的矢量后端（backend_mixed 是 PDF / PS 共用的）
+                  "matplotlib.backends.backend_svg", "matplotlib.backends.backend_pdf", "matplotlib.backends.backend_ps",
+                  "matplotlib.backends.backend_mixed"]
+# Origin 工程导出：originpro 及其依赖 OriginExt（import 不会启动 Origin；非 Windows 或未安装时跳过，
+# Windows 构建是否带上由 build.ps1 里的 selfcheck --require-origin 保证）
+for pkg in ("originpro", "OriginExt"):
+    try:
+        d, b, h = collect_all(pkg)
+        datas += d; binaries += b; hiddenimports += h
+    except Exception as ex:   # noqa: BLE001  ImportError 或包缺失
+        print(f"[xafsmith.spec] 跳过 {pkg}：{ex}")
 
 import sys
 
