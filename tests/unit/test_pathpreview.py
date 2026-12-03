@@ -129,3 +129,34 @@ def test_reference_failure_noted(demo_proj):
     pv = pp.preview(_CU.parent, [_CU.name], reference="no_such_sample", cfg=cfg, meta=meta)
     assert pv.exp is None and len(pv.notes) == 1 and "no_such_sample" in pv.notes[0]
     json.dumps(pv.notes)
+
+
+def test_feff_absorber_edge(feffdir):
+    assert pp.feff_absorber_edge(feffdir) == ("Cu", None)           # 没有 feff.inp：只知道吸收原子
+    (feffdir / "feff.inp").write_text("TITLE x\nHOLE 4 1.0\n", encoding="utf-8")
+    assert pp.feff_absorber_edge(feffdir) == ("Cu", "L3")
+    (feffdir / "feff.inp").write_text("TITLE x\nEDGE K\nS02 1.0\n", encoding="utf-8")
+    assert pp.feff_absorber_edge(feffdir) == ("Cu", "K")
+
+
+def test_write_exports_names_and_frames(feffdir, tmp_path):
+    site = feffdir.parent / "Cu_CuK" / "site0"
+    site.mkdir(parents=True)
+    shutil.copy2(_CU, site / "feff0001.dat")
+    shutil.copy2(_CU, site / "feff0003.dat")
+    pv = pp.preview(site, [1, 3])
+    fs = pp.write_exports(pv, site, tmp_path / "out")
+    assert [f.name for f in fs] == ["Cu_CuK_site0_1_3_k.csv", "Cu_CuK_site0_1_3_r.csv"]
+    kdf, rdf = pp.to_frames(pv)
+    assert list(pd.read_csv(fs[1]).columns) == list(rdf.columns)
+    assert len(pd.read_csv(fs[0])) == len(kdf)
+
+
+def test_draw_preview_views(feffdir):
+    from matplotlib.figure import Figure
+    pv = pp.preview(feffdir, [1, 2])
+    for view in ("mag", "re", "k"):
+        ax = Figure().subplots()
+        pp.draw_preview(ax, pv, view)
+        assert len(ax.get_legend_handles_labels()[1]) == 3          # 两条路径 + 和
+    assert "σ²=0.003" in pp.info_text(pv) and "默认" in pp.info_text(pv)

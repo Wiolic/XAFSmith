@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from xafsmith import logs
 from pathlib import Path
-from PySide6.QtWidgets import QFileDialog
-from xafsmith import paths
+from PySide6.QtWidgets import QAbstractItemView, QFileDialog
+from xafsmith import defaults, paths
 from ... import widgets as W
 from ...state import feff_dirs
 from ...widgets import T, Banner, Card, Page
@@ -148,8 +148,125 @@ class FeffPage(Page):
         card.add(W.label(T(f"FEFF8L 自洽势：SCF 半径 {info['scf']} Å，交换势 {info['exchange']}，费米能 {info['fermi_ev']} eV",
                            f"FEFF8L self-consistent: SCF radius {info['scf']} Å, exchange {info['exchange']}, Fermi level {info['fermi_ev']} eV")
                          if info["code"] == "feff8" else T("FEFF6L（非自洽势）", "FEFF6L (non-self-consistent)"), "muted"))
-        card.add(W.Table(xfeff.list_paths(dd).drop(columns=["file"]), max_height=400))
+        pdf = xfeff.list_paths(dd)
+        tab = W.Table(pdf.drop(columns=["file"]), max_height=400)
+        tab.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        card.add(tab)
         inp = dd / "feff.inp"
         if inp.exists():
             card.add(W.collapsible("feff.inp", W.code_block(inp.read_text(encoding="utf-8"), height=300)))
         self.add(card)
+        self._preview(dd, pdf, tab)
+
+    # ---------------------------------------------------------------- 路径预览（H7；数值全部来自 pathpreview）
+    def _preview(self, dd, pdf, tab):
+        from xafsmith import pathpreview as pp, pipeline
+        st = self.state
+        card = Card(T("路径预览", "Path preview"))
+        try:
+            meta, cfg = pipeline.load_meta(), pipeline.load_config()
+        except Exception:      # noqa: BLE001  没有项目 / meta：只能用默认 FT
+            logs.log.warning("路径预览：读不到 meta / 配置，参照样品不可用", exc_info=True)
+            meta, cfg = None, {}
+        ab, edge = pp.feff_absorber_edge(dd)
+        cands = pp.reference_candidates(ab, edge, meta) if (meta is not None and ab and edge) else []
+        NONE = None
+        ref_key = f"pv_ref_{dd}"
+        cur_ref = st.get(ref_key, cands[0] if cands else NONE)
+        view = W.Segmented(["mag", "re", "k"], st.get("pv_view", "mag"),
+                           fmt=lambda v: {"mag": "|χ(R)|", "re": "Re χ(R)", "k": T("k^w·χ(k)", "k^w·χ(k)")}[v])
+        ss2 = W.tag(W.num(st.get("pv_ss2", defaults.PATH_PREVIEW["sigma2"]), 0, 0.05, 0.0005, decimals=4), "pv_ss2")
+        ref = W.tag(W.combo([NONE] + cands, cur_ref if cur_ref in cands else NONE,
+                            fmt=lambda x: x or T("无（默认 FT）", "None (default FT)")), "pv_ref")
+        ovl = W.tag(W.check(T("叠加实验 |χ(R)|", "Overlay experimental |χ(R)|"), st.get("pv_ovl", True)), "pv_ovl")
+        exp_btn = W.button(T("导出数据", "Export data"), icon_name="download")
+        card.add(W.hbox(view, W.field("σ² (Å²)", ss2), W.field(T("参照样品", "Reference sample"), ref), ovl, None, exp_btn, spacing=12))
+        plot = W.Plot(380)
+        card.add(plot)
+        info = W.label("", "faint")
+        card.add(info)
+        card.add(W.label(T("按名义参数画（S0²=1、N=简并度、ΔE0=ΔR=0）：只看各路径在 R 空间的形状与位置，不是拟合结果。"
+                           "参照样品用于借用它的 FT 设置并叠加其实验 |χ(R)|（不缩放）。",
+                           "Drawn with nominal parameters (S0²=1, N=degeneracy, ΔE0=ΔR=0): shows where and how each path "
+                           "appears in R space, not a fit. The reference sample lends its FT settings and its experimental "
+                           "|χ(R)| (unscaled)."), "faint"))
+        self.add(card)
+        cache = self.__dict__.setdefault("_pv_exp", {})       # (样品, FT 设置) → (exp, 说明)；只在界面线程读写
+        last = {}
+
+        def names():
+            return [pdf["name"].iloc[i] for i in tab.selected_rows() if i < len(pdf)]
+
+        def redraw(*_):
+            st.update(pv_view=view.value(), pv_ss2=ss2.value(), pv_ovl=ovl.isChecked())
+            st[ref_key] = ref.value()
+            ovl.setEnabled(view.value() == "mag" and ref.value() is not None)
+            sel = names()
+            exp_btn.setEnabled(bool(sel))
+            if not sel:
+                last.clear()
+                plot.message(T("在上表中单击路径查看其 χ(R)；Ctrl / Shift 多选可叠加并显示总和",
+                               "Click a path above to see its χ(R); Ctrl / Shift to select several and show their sum"))
+                info.setText("")
+                return
+            try:
+                rs = ref.value()
+                ftp, src = pp.reference_ft(rs, cfg, meta)
+                pv = pp.preview(dd, sel, ss2=ss2.value(), ft=ftp)
+                pv.ft_source = src
+            except Exception as ex:      # noqa: BLE001
+                logs.log.warning("路径预览失败", exc_info=True)
+                last.clear()
+                plot.message(str(ex))
+                info.setText("")
+                return
+            if rs is not None:
+                key = (rs, tuple(sorted((k, str(v)) for k, v in ftp.items())))
+                if key in cache:
+                    pv.exp, note = cache[key]
+                    if note:
+                        pv.notes.append(note)
+                else:
+                    load_exp(key, rs, dict(ftp))
+            last["pv"] = pv
+            draw(pv)
+
+        def draw(pv):
+            ax = plot.ax
+            ax.clear()
+            pp.draw_preview(ax, pv, view.value(), ovl.isChecked(), zh=not W.en())
+            plot.draw()
+            info.setText(pp.info_text(pv, zh=not W.en()) + ("   " + "；".join(_one_lang(n) for n in pv.notes) if pv.notes else ""))
+
+        def load_exp(key, rs, ftp):
+            """参照样品的实验谱要读谱并处理：放后台，按（样品, FT）缓存，完成后重画"""
+            if W.task_running("pathpreview_ref"):
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(200, self, lambda: redraw())
+                return
+            cfg_c, meta_c = dict(cfg), meta.copy()
+            W.run_task(self, lambda: pp.reference_exp(rs, ftp, cfg_c, meta_c),
+                       lambda res: (cache.__setitem__(key, res), redraw()),
+                       T("正在载入参照样品…", "Loading reference sample…"), key="pathpreview_ref")
+
+        def export():
+            pv = last.get("pv")
+            if pv is None:
+                return
+            fs = pp.write_exports(pv, dd, paths.GUI / "path_preview")
+            W.toast(self, T("已导出：", "Exported: ") + "、".join(paths.rel(f) for f in fs))
+
+        exp_btn.clicked.connect(export)
+        tab.selectionModel().selectionChanged.connect(redraw)
+        view.changed.connect(redraw)
+        ss2.valueChanged.connect(W.debounced(self, redraw))
+        ref.currentIndexChanged.connect(redraw)
+        ovl.toggled.connect(redraw)
+        self._pv = dict(export=export, table=tab, view=view, ss2=ss2, ref=ref, ovl=ovl, plot=plot, info=info, last=last, redraw=redraw)
+        redraw()
+
+
+def _one_lang(note):
+    """notes 是“中文 / English”双语一条：按界面语言取一半"""
+    zh, _, en = note.partition(" / ")
+    return en if W.en() and en else zh

@@ -158,6 +158,10 @@ class Table(QTableView):
     def df(self):
         return self.m.df.copy()
 
+    def selected_rows(self):
+        """选中的行号（升序；SelectRows 时整行选中的行）"""
+        return sorted({i.row() for i in self.selectionModel().selectedRows()})
+
     def hide_cols(self, *cols):
         for c in cols:
             if c in self.m.df.columns:

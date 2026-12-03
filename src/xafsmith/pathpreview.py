@@ -121,6 +121,21 @@ def _ft(k, chi, ft):
     return g.r.copy(), g.chir_mag.copy(), g.chir_re.copy()
 
 
+def reference_exp(reference: str, ft: dict, cfg: dict | None = None,
+                  meta: pd.DataFrame | None = None) -> tuple[tuple[np.ndarray, np.ndarray] | None, str | None]:
+    """参照样品的实验 (r, |χ(R)|)（同一组 FT 设置，不缩放）；读不出时返回 (None, 原因)，不抛。
+    耗时（要读谱并处理），界面放后台线程。"""
+    try:
+        from . import ft as xft
+        from . import pipeline
+        g, _ = pipeline.build_sample(reference, cfg, meta)
+        xft.forward(g, **ft)
+        return (np.array(g.r), np.array(g.chir_mag)), None
+    except Exception as ex:                 # noqa: BLE001  参照样品读不出不应中断预览
+        return None, (f"参照样品 {reference} 的实验谱未能载入：{type(ex).__name__}: {ex} / "
+                      f"experimental spectrum of reference {reference} could not be built")
+
+
 def preview(feff_dir, paths, ss2: float | None = None, ft: dict | None = None, reference: str | None = None,
             cfg: dict | None = None, meta: pd.DataFrame | None = None) -> PathPreview:
     """所选 FEFF 路径（编号 1 起，或文件名）的理论 χ(k)、χ(R) 及其和。
@@ -174,15 +189,9 @@ def preview(feff_dir, paths, ss2: float | None = None, ft: dict | None = None, r
 
     exp = None
     if reference is not None:
-        try:
-            from . import ft as xft
-            from . import pipeline
-            g, _ = pipeline.build_sample(reference, cfg, meta)
-            xft.forward(g, **ftp)
-            exp = (np.array(g.r), np.array(g.chir_mag))
-        except Exception as ex:                 # noqa: BLE001  参照样品读不出不应中断预览
-            notes.append(f"参照样品 {reference} 的实验谱未能载入：{type(ex).__name__}: {ex} / "
-                         f"experimental spectrum of reference {reference} could not be built")
+        exp, note = reference_exp(reference, ftp, cfg, meta)
+        if note:
+            notes.append(note)
     return PathPreview(k=k, chi=chi, chi_sum=chi_sum, kchi=kchi, kchi_sum=k ** w * chi_sum, r=r,
                        chir_mag=mag, chir_re=re_, chir_mag_sum=mag_sum, chir_re_sum=re_sum,
                        reff=reff, labels=labels, ft=ftp, ft_source=source, ss2=ss2, exp=exp, notes=notes)
@@ -208,3 +217,105 @@ def to_frames(pv: PathPreview) -> tuple[pd.DataFrame, pd.DataFrame]:
     if pv.exp is not None:
         rd["|chi(R)| exp"] = np.interp(pv.r, pv.exp[0], pv.exp[1])
     return pd.DataFrame(kd), pd.DataFrame(rd)
+
+
+# ------------------------------------------------------------------ 界面与命令行共用
+_HOLE_EDGE = {1: "K", 2: "L1", 3: "L2", 4: "L3", 5: "M1", 6: "M2", 7: "M3", 8: "M4", 9: "M5"}
+
+
+def feff_absorber_edge(feff_dir) -> tuple[str | None, str | None]:
+    """FEFF 目录的吸收原子与边：吸收原子取 feff0001.dat 里的 absorbing atom 行，边取 feff.inp 的 HOLE / EDGE；读不到为 None。"""
+    d = Path(feff_dir)
+    ab = edge = None
+    f1 = d / "feff0001.dat"
+    if f1.exists():
+        for ln in f1.read_text(errors="ignore", encoding="utf-8").splitlines():
+            if "absorbing atom" in ln:
+                parts = ln.split()
+                if len(parts) >= 6:
+                    ab = parts[5]
+                break
+    inp = d / "feff.inp"
+    if inp.exists():
+        txt = inp.read_text(errors="ignore", encoding="utf-8")
+        m = re.search(r"^\s*EDGE\s+(\w+)", txt, re.M | re.I)
+        if m:
+            edge = m.group(1).upper()
+        else:
+            m = re.search(r"^\s*HOLE\s+(\d+)", txt, re.M | re.I)
+            if m:
+                edge = _HOLE_EDGE.get(int(m.group(1)))
+    return ab, edge
+
+
+def ft_source_text(pv: PathPreview, zh: bool = True) -> str:
+    """来源说明（界面与命令行同一写法）"""
+    s = pv.ft_source
+    if s == "default":
+        return "默认" if zh else "default"
+    if s.startswith("sample:"):
+        body = s[len("sample:"):]
+        return ("参照样品 " if zh else "reference sample ") + body
+    return s
+
+
+def info_text(pv: PathPreview, zh: bool = True) -> str:
+    """图下方的一行说明：名义参数 + FT 设置与来源"""
+    f = pv.ft
+    if zh:
+        return (f"S0²=1、N=简并度、ΔE0=ΔR=0、σ²={pv.ss2:g}；FT：k {f['kmin']:g}–{f['kmax']:g} Å⁻¹、kw {f['kweight']:g}、"
+                f"窗 {f['window']}、dk {f['dk']:g}（来源：{ft_source_text(pv)}）")
+    return (f"S0²=1, N=degeneracy, ΔE0=ΔR=0, σ²={pv.ss2:g}; FT: k {f['kmin']:g}–{f['kmax']:g} Å⁻¹, kw {f['kweight']:g}, "
+            f"window {f['window']}, dk {f['dk']:g} (source: {ft_source_text(pv, False)})")
+
+
+def draw_preview(ax, pv: PathPreview, view: str = "mag", overlay_exp: bool = True, zh: bool = True) -> None:
+    """把 PathPreview 画到 ax 上（界面与命令行共用）。view: "mag" |χ(R)|、"re" Re χ(R)、"k" k^w·χ(k)"""
+    from matplotlib import rcParams
+    cyc = rcParams["axes.prop_cycle"].by_key()["color"]
+    w = pv.ft["kweight"]
+    if view == "k":
+        x, ys, ysum = pv.k, pv.kchi, pv.kchi_sum
+        xl, yl = "k (Å⁻¹)", f"k^{w:g}·χ(k)"
+    else:
+        x = pv.r
+        ys, ysum = (pv.chir_mag, pv.chir_mag_sum) if view == "mag" else (pv.chir_re, pv.chir_re_sum)
+        xl = "R (Å，未相移校正)" if zh else "R (Å, not phase-corrected)"
+        yl = "|χ(R)|" if view == "mag" else "Re χ(R)"
+    for i, lab in enumerate(pv.labels):
+        c = cyc[i % len(cyc)]
+        ax.plot(x, ys[lab], color=c, lw=1.3, label=lab)
+        if view != "k":
+            ax.axvline(pv.reff[lab], color=c, ls="--", lw=0.9, alpha=0.8)
+    if len(pv.labels) >= 2:
+        ax.plot(x, ysum, color="black", lw=2.4, label="Σ " + ("和" if zh else "sum"))
+    if view == "mag" and overlay_exp and pv.exp is not None:
+        ax.plot(pv.exp[0], pv.exp[1], color="0.55", lw=1.4, label="exp")
+    if view != "k":
+        ax.set_xlim(0, 6)
+    ax.set_xlabel(xl)
+    ax.set_ylabel(yl)
+
+
+def _stem(feff_dir, nums) -> str:
+    d = Path(feff_dir)
+    base = f"{d.parent.name}_{d.name}" if re.fullmatch(r"site\d+", d.name) else d.name
+    nums = [str(n) for n in nums]
+    tail = "_".join(nums) if len(nums) <= 6 else f"{nums[0]}-{nums[-1]}_n{len(nums)}"
+    return f"{base}_{tail}"
+
+
+def preview_nums(pv: PathPreview) -> list[str]:
+    return [re.match(r"#(\S+)", lab).group(1) for lab in pv.labels]
+
+
+def write_exports(pv: PathPreview, feff_dir, out_dir) -> list[Path]:
+    """to_frames 的两张表写成 <目录名>_<路径编号>_k.csv / _r.csv（界面与命令行共用）"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    kdf, rdf = to_frames(pv)
+    stem = _stem(feff_dir, preview_nums(pv))
+    fk, fr = out_dir / f"{stem}_k.csv", out_dir / f"{stem}_r.csv"
+    kdf.to_csv(fk, index=False, encoding="utf-8-sig")
+    rdf.to_csv(fr, index=False, encoding="utf-8-sig")
+    return [fk, fr]
