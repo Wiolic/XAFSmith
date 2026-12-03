@@ -280,7 +280,7 @@ def draw_preview(ax, pv: PathPreview, view: str = "mag", overlay_exp: bool = Tru
     else:
         x = pv.r
         ys, ysum = (pv.chir_mag, pv.chir_mag_sum) if view == "mag" else (pv.chir_re, pv.chir_re_sum)
-        xl = "R (Å，未相移校正)" if zh else "R (Å, not phase-corrected)"
+        xl = "R (Å) — 未相移校正" if zh else "R (Å) — not phase-corrected"
         yl = "|χ(R)|" if view == "mag" else "Re χ(R)"
     for i, lab in enumerate(pv.labels):
         c = cyc[i % len(cyc)]
