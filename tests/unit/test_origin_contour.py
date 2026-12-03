@@ -101,7 +101,7 @@ def test_plain_line_spec_verbatim(tmp_path):
     assert sp == {
         'style': {'layer_w': 25.0, 'layer_h': 19.0, 'left': 4.8, 'top': 1.25, 'font': 'Arial', 'fsize': 32, 'axis_w': 2,
                   'tick_len': 6, 'lw_main': 3.5, 'lw_other': 3.0, 'symbol_size': 14, 'symbol_kind': 2,
-                  'symbol_interior': 1, 'errbar_w': 2, 'cap_w': 16},
+                  'symbol_interior': 0, 'errbar_w': 2, 'cap_w': 16},
         'graphs': [{'book': 'plain',
                     'columns': [{'name': 'X1', 'long': 'k (\\x(00C5)\\+(-1))'}, {'name': 'Y1', 'long': 'a'},
                                 {'name': 'X2', 'long': 'k (\\x(00C5)\\+(-1))'}, {'name': 'Y2', 'long': 'b'}],

@@ -83,3 +83,15 @@ def test_builder_uses_symbol_plot_with_error_column(tmp_path):
     kws = [c for c in lay.add_plot.call_args_list]
     assert kws[0].kwargs == dict(coly=1, colx=0, type="y", colyerr=2)
     assert kws[1].kwargs == dict(coly=4, colx=3, type="y")
+
+
+def test_trend_spec_legends_and_xlabel_on_every_panel(tmp_path):
+    """errorbar 的图例文字在容器上（数据线是 “_” 开头）；横轴标题只在最下面的面板 → Origin 每张图都要有（H5 实测发现）"""
+    sp = _spec(tmp_path)
+    assert len(sp["graphs"]) >= 2
+    for g in sp["graphs"]:
+        assert g["xlabel"]
+        legends = [ln["legend"] for ln in g["lines"]]
+        assert not any(x.startswith("line ") for x in legends)
+    assert all(ln["legend"] for ln in sp["graphs"][0]["lines"])   # N 面板：每条路径都有图例（E0 面板的实测边位置线本来无图例）
+    assert oe.STYLE["symbol_interior"] == 0          # Origin 10.4：0 = 实心

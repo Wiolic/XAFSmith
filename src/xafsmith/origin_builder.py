@@ -143,13 +143,14 @@ def build(spec, op=None, show=False):
         gp.lt_exec("page.aa=1;")                 # 抗锯齿（曲线与文字平滑）
         lay = gp[0]
         entries = []
-        for n, ln in enumerate(g["lines"]):
+        for ln in g["lines"]:
             if ln.get("symbol"):                 # C2 趋势图：线 + 符号，可带 y 误差列
                 kw = dict(colyerr=ln["yerr"]) if ln.get("yerr") is not None else {}
                 p = lay.add_plot(wks, coly=ln["y"], colx=ln["x"], type="y", **kw)
                 p.symbol_size = st.get("symbol_size", 14)
                 p.symbol_kind = st.get("symbol_kind", 2)         # 2 = 圆点
-                p.symbol_interior = st.get("symbol_interior", 1)  # 1 = 实心
+                # Origin 10.4 实测：0 = 实心（与线同色）、1 = 空心；originpro 文档写的 “1 = solid” 不对
+                p.symbol_interior = st.get("symbol_interior", 0)
                 # 误差棒线宽（st["errbar_w"]）与端帽宽（st["cap_w"]）：LabTalk / originpro 写法未能查证，这里不改格式（未验证）
             else:
                 p = lay.add_plot(wks, coly=ln["y"], colx=ln["x"], type="l")
@@ -157,7 +158,8 @@ def build(spec, op=None, show=False):
             sname = lay.obj.GetStrProp(p._format_property("name"))
             lay.lt_exec(f"set {sname} -w {int(round(ln.get('width', 3.0) * 500))}; set {sname} -d {int(ln.get('dash', 0))};")
             if ln.get("legend"):
-                entries.append(f"\\l({n + 1}) {ln['legend']}")
+                # \l(i) 是图层里数据图的序号：带 y 误差列的曲线另占一个误差棒图，不能用曲线序号
+                entries.append(f"\\l({p.index() + 1}) {ln['legend']}")
         # 图层尺寸与位置（cm），页面贴合图层
         lay.lt_exec(f"layer.unit=3; layer.left={left}; layer.top={top}; layer.width={W}; layer.height={H};")
         (x0, x1), (y0, y1) = g["xlim"], g["ylim"]
@@ -190,6 +192,8 @@ def build(spec, op=None, show=False):
             mx, my = 0.035 * (x1 - x0), 0.035 * (y1 - y0)
             cx = x0 + mx + w_ / 2 if g.get("legend_pos", "tr") == "tl" else x1 - mx - w_ / 2
             lay.lt_exec(f"legend.x={cx}; legend.y={y1 - my - h_ / 2};")
+        else:                                    # 没有图例文字时删掉 Origin 自动生成的 “line 1 …” 图例
+            lay.lt_exec("label -r legend;")
         # 页面大小：图层四周留出坐标轴标题的位置（与参照工程相同：约 A4 横向宽）
         try:
             res = _lt(op, lay, "page.resx") or 600.0

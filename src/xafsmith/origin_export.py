@@ -22,7 +22,7 @@ STYLE = dict(layer_w=25.0, layer_h=19.0, left=4.8, top=1.25, font="Arial", fsize
              # C2 趋势图（误差棒线 = 坐标轴线宽 2 pt；端帽总宽 16 pt；符号 14 pt 实心同色）。
              # 符号大小 / 形状 / 实心用 originpro 文档里的 Plot 属性；误差棒线宽与端帽宽的 LabTalk 写法未能查证 → 只记录在 spec 里，
              # origin_builder 不据此改格式（未验证，见 origin_builder 的说明）
-             symbol_size=14, symbol_kind=2, symbol_interior=1, errbar_w=2, cap_w=16)
+             symbol_size=14, symbol_kind=2, symbol_interior=0, errbar_w=2, cap_w=16)
 
 _SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉₊₋", "0123456789+-")
 _SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
@@ -97,10 +97,11 @@ def _legend_side(ax, lines):
 
 
 def _errorbar_parts(ax):
-    """ErrorbarContainer → ({数据线 id: yerr 数组或 None}, {端帽线 id})。
+    """ErrorbarContainer → ({数据线 id: yerr 数组或 None}, {端帽线 id}, {数据线 id: 图例文字})。
+    errorbar 的 label 在容器上，数据线本身是 “_” 开头的名字，图例文字要从容器取。
     yerr 由误差棒竖线段还原：(上端 − 下端) / 2（对称误差；没有竖线 = 该线无误差棒）。点数对不上时不给 yerr。"""
     from matplotlib.container import ErrorbarContainer
-    data, caps = {}, set()
+    data, caps, labels = {}, set(), {}
     for c in ax.containers:
         if not isinstance(c, ErrorbarContainer):
             continue
@@ -117,7 +118,10 @@ def _errorbar_parts(ax):
                 if not np.isfinite(yerr).any():
                     yerr = None
         data[id(ln)] = yerr
-    return data, caps
+        lab = c.get_label()
+        if lab and not str(lab).startswith("_"):
+            labels[id(ln)] = str(lab)
+    return data, caps, labels
 
 
 def _even(v, what):
@@ -157,7 +161,7 @@ def figure_spec(fig, out_dir, name, kind="", png=False):
             book = re.sub(r"[^\w]+", "_", f"{name}_{ai + 1}" if len(axes) > 1 else name)[:28]
             graphs.append(_contour_graph(cont, out_dir, book, ax, png))
             continue
-        ebar, caps = _errorbar_parts(ax)          # C2：误差棒图的端帽线不是曲线；数据线即使只有 2 个点也保留
+        ebar, caps, ebar_labels = _errorbar_parts(ax)          # C2：误差棒图的端帽线不是曲线；数据线即使只有 2 个点也保留
         lines = [ln for ln in ax.get_lines()
                  if id(ln) not in caps and (len(np.atleast_1d(ln.get_xdata())) > 2 or id(ln) in ebar)]
         if not lines:
@@ -171,11 +175,16 @@ def figure_spec(fig, out_dir, name, kind="", png=False):
             shift = float(m.group(1))
             xlab = "Energy (eV)"
         else:
-            xlab = origin_text(ax.get_xlabel())
+            xl = ax.get_xlabel()
+            if not xl and kind == "trend":       # 趋势图共用横轴，只有最下面的面板有横轴标题；Origin 里每张图都要
+                xl = next((a.get_xlabel() for a in axes if a.get_xlabel()), "")
+            xlab = origin_text(xl)
         for i, ln in enumerate(lines):
             x = np.asarray(ln.get_xdata(), float) + shift
             y = np.asarray(ln.get_ydata(), float)
             lab = ln.get_label()
+            if lab.startswith("_") and id(ln) in ebar_labels:
+                lab = ebar_labels[id(ln)]
             legend = "" if lab.startswith("_") else origin_text(lab)
             cx, cy = f"X{i + 1}", f"Y{i + 1}"
             data[cx], data[cy] = pd.Series(x), pd.Series(y)
