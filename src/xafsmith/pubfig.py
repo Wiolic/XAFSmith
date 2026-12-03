@@ -322,6 +322,11 @@ def fit(curves, summ, size="双栏 178 mm", kweight=2, rmax=6.0, model=None):
     return fig, cap
 
 
+def _hex_color(c):
+    from matplotlib.colors import to_hex
+    return to_hex(c).upper()
+
+
 def wavelet_fig(items, size=None, rmax=6.0, kweight=2, cmap="viridis", reverse=False, shared=False, maxima=None,
                 kind=None, eta=None, sigma=None):
     """小波强度图（contourf）。items：1–2 个 dict(k, r, W, label)；1 个 → 单栏 85 mm，2 个 → 双栏 178 mm 并排（给了 size 就用 size）。
@@ -350,6 +355,11 @@ def wavelet_fig(items, size=None, rmax=6.0, kweight=2, cmap="viridis", reverse=F
         if d.get("label"):
             ax.set_title(chem(d["label"]), fontsize=plt.rcParams["font.size"])
         pts = (maxima[i] if maxima is not None and i < len(maxima) else None) or []
+        # H5：Origin 导出读这里的数据（矩阵、levels、逐级颜色）；图像本身不受影响
+        ax._xafsmith_contour = dict(  # type: ignore[attr-defined]
+            k=np.asarray(d["k"], float), r=np.asarray(d["r"], float), W=np.asarray(d["W"], float),
+            levels=[float(v) for v in m.levels], colors=[_hex_color(c) for c in m.get_facecolor()],
+            maxima=[(float(p[0]), float(p[1])) for p in pts], label=str(d.get("label", "")), rmax=float(rmax))
         if len(pts):
             ax.plot([p[0] for p in pts], [p[1] for p in pts], "+", color="white", ms=1.1 * s["font"], mew=0.15 * s["font"],
                     path_effects=[pe.withStroke(linewidth=0.3 * s["font"], foreground="black")], zorder=5)
