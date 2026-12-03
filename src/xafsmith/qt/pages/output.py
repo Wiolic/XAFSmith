@@ -327,10 +327,9 @@ class PubFigPage(Page):
                               tags=lambda: [k for k in order.value() if k in opt["sel"].value()])
         order.changed.connect(lambda *_: W.wait_cursor(render))
 
-    def _finish(self, ctl, size, fmts, name, k_, make, widgets, pre=None, tags=None, origin_note=None):
+    def _finish(self, ctl, size, fmts, name, k_, make, widgets, pre=None, tags=None):
         """预览、图注、保存与 Origin 导出（各种图共用）：make() → (fig, 英文图注) 或 None；widgets 变化时重画。返回 render。
-        tags() → 图中的样品（或模型）名，用于 Origin 工程的文件夹名与文件名（文件名 + 图的种类 + 样品；已有同名的加 _2、_3 …）。
-        origin_note：给了就把“导出 Origin 工程”按钮置灰并以它作提示（该图种的 Origin 导出尚未实现）。"""
+        tags() → 图中的样品（或模型）名，用于 Origin 工程的文件夹名与文件名（文件名 + 图的种类 + 样品；已有同名的加 _2、_3 …）。"""
         from xafsmith import pubfig as pf
         self.add(ctl)
         view = Card(T("预览", "Preview"))
@@ -396,10 +395,10 @@ class PubFigPage(Page):
 
         obtn = W.button(T("导出 Origin 工程 (.opju)", "Export Origin project (.opju)"), icon_name="download",
                         tip=T("每条曲线写成工作表中的一对 X/Y 列，并按统一格式作图（图层 25×19 cm、Arial 32 pt、四边框、刻度朝外）。"
-                              "每次导出新建一个文件夹（文件名 + 图的种类 + 样品，不覆盖以前的导出）；本机有 Origin 时文件夹里只有 .opju，"
+                              "小波图写成矩阵等高线图（色阶与颜色同预览图）。每次导出新建一个文件夹（文件名 + 图的种类 + 样品，不覆盖以前的导出）；本机有 Origin 时文件夹里只有 .opju，"
                               "否则写出数据与 build_origin.py，在 Origin 脚本窗口运行即可。",
                               "Each curve becomes an X/Y column pair; graphs use one format (25×19 cm layer, Arial 32 pt, boxed axes, "
-                              "outward ticks). Each export gets a new folder (file name + figure type + samples; earlier exports are never "
+                              "outward ticks); wavelet figures become matrix contour graphs (same levels and colours as the preview). Each export gets a new folder (file name + figure type + samples; earlier exports are never "
                               "overwritten); with Origin installed it holds only the .opju, otherwise data and build_origin.py "
                               "are written for Origin's script window."))
 
@@ -442,12 +441,9 @@ class PubFigPage(Page):
             if r:
                 done(r)
         obtn.clicked.connect(origin)
-        if origin_note:
-            obtn.setEnabled(False)
-            obtn.setToolTip(origin_note)
         self.add(W.hbox(W.button(T("打开 output/figs/journal", "Open output/figs/journal"), icon_name="external",
                                  slot=lambda: W.open_folder(paths.PUBFIGS)), None,
-                        *([W.label(origin_note, "faint")] if origin_note else []), obtn,
+                        obtn,
                         W.button(T("保存到 output/figs/journal/", "Save to output/figs/journal/"), primary=True, icon_name="save", slot=save)))
         self.add(view)
         W.wait_cursor(render)
@@ -568,8 +564,7 @@ class PubFigPage(Page):
             if size.value() == "auto":              # 其他图种的尺寸下拉没有“自动”
                 st["size"] = "单栏 85 mm"
         render = self._finish(ctl, size, fmts, name, "wavelet", make, list(w.values()) + [rev, shared, mark, size], pre,
-                              tags=lambda: [w["k"].value()] + ([w["k2"].value()] if two() else []),
-                              origin_note=T("小波图的 Origin 导出即将加入", "Origin export for wavelet figures is coming"))
+                              tags=lambda: [w["k"].value()] + ([w["k2"].value()] if two() else []))
         wv["render"] = render
         rng.editingFinished.connect(lambda: W.wait_cursor(render))
 

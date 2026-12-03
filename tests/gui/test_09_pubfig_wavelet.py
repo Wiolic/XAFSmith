@@ -59,9 +59,20 @@ def test_pubfig_wavelet(app, w, ctx, proj):
     cs_ref = xwav.compute(S.groups[a].k, S.groups[a].chi, kind="Morlet", kweight=3, rmax=4.0, eta=8, sigma=1.5,
                           kmax=S.ft_par["kmax"])[2]
     say(arr.size > 0 and np.isfinite(arr).all() and cs_ref.shape[0] > 0, "H4 矩阵与 compute 同形（逐位相同由单元测试验证）")
-    # Origin 按钮置灰
+    # H5：Origin 按钮可用；预览图（脚本模式，不启动 Origin）写出 contour graph
     obtn = [x for x in pg.findChildren(W.QPushButton) if "Origin" in x.text()]
-    say(obtn and not obtn[0].isEnabled(), "H4 小波图种的 Origin 按钮置灰")
+    say(obtn and obtn[0].isEnabled(), "H5 小波图种的 Origin 按钮可用")
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from xafsmith import origin_export as oe
+    with tempfile.TemporaryDirectory() as td:
+        r = oe.export(fig, td, "_t", kind="wavelet", use_originpro=False)
+        sp = json.loads((Path(td) / "spec.json").read_text(encoding="utf-8"))
+        say(r["mode"] == "script" and [g_["type"] for g_ in sp["graphs"]] == ["contour"]
+            and len(sp["graphs"][0]["colors"]) == len(sp["graphs"][0]["levels"]) - 1,
+            "H5 小波图 Origin 脚本模式写出 contour graph（矩阵 + 逐级颜色）")
     # 保存
     click(pg, "保存到 output/figs/journal/")
     step("H4 小波图保存", n)

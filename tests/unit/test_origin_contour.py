@@ -52,7 +52,7 @@ def test_single_spec(tmp_path):
     assert mat == pytest.approx(a["W"], rel=1e-12)
     assert len(g["colors"]) == len(g["levels"]) - 1 and g["maxima"] == [[7.0, 2.0]]
     assert g["levels"] == pytest.approx(np.linspace(g["levels"][0], g["levels"][-1], len(g["levels"])))      # 等间距
-    assert "Å" in g["xlabel"] or "x(00C5)" in g["xlabel"] and g["ylabel"] == "R (\\x(00C5))"
+    assert "x(00C5)" in g["xlabel"] and g["ylabel"] == "R (\x(00C5))"
     assert sp["out"].endswith("wt.opju")
 
 
