@@ -382,7 +382,7 @@ def cmd_feff_paths(a):
     except ValueError as ex:
         raise SystemExit(str(ex)) from None
     pv.notes = notes + pv.notes
-    out = paths.ROOT / "output" / "feff_preview"
+    out = paths.OUT / "feff_preview"
     files = pp.write_exports(pv, dd, out)
     from matplotlib.figure import Figure
     fig = Figure(figsize=(7.5, 4.6), layout="constrained")
