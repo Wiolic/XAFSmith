@@ -48,7 +48,7 @@ class Reader:
 
 - 注册表：`readers/__init__.py` 中 `REGISTRY = [BsrfReader(), XdiReader(), ...]`。
 - 入口（`io.py` 保留为门面，旧函数名保留做兼容）：
-  - `detect_format(path) -> (name, score)`；最高分 < 30 → 视为未知格式。
+  - `detect_format(path) -> (name, score)`；最高分 < 30 → 视为未知格式；同分时先登记的内置 reader 优先，但插件与内置 reader 同分时插件优先（`columns` 对能认出的数值表格给 30，不能压过专门的插件）。
   - `read_file(path, fmt=None, **kw) -> list[Group]`（多组文件如 .prj 返回多个）。
   - `read_scan(path, fmt=None, mode=None, columns=None, group=None) -> Group`：**pipeline 与界面统一只调用它**。
 - 错误：统一抛 `ReadError(zh, en)`，信息写明缺哪个通道、识别到哪些列名，界面直接显示。
@@ -62,7 +62,7 @@ class Reader:
 | `athena_xmu` | 有 `#%` 头 | 通用列解析 + 最后一行 `#` 列名 | `#%atom`（只在是单个元素符号时采用）、`#%edge` |
 | `xdac` | 首行 `XDAC` | 通用列解析，列名行不带 `#` | 头里 `E0=` → 按能量猜 |
 | `prj` | 后缀 `.prj` 或 gzip 魔数 | `larch.io.read_athena` | Athena 参数 |
-| `columns` | 兜底，有 ≥ 2 列数字即 10 分 | 通用列解析，按列名猜映射；猜不出则要求用户给映射 | 按能量猜 |
+| `columns` | 兜底：列名认得出能量 + μ（或 I0 + It / If）、或没有列名的数值表格 30 分；其他 ≥ 2 列数字 10 分 | 通用列解析，按列名猜映射；无列名两列按“能量、μ(E)”读（有接受条件，见 CHANGELOG 1.5.0），其余无列名抛 `NoColumnNamesError`；猜不出则要求用户给映射 | 按能量猜 |
 
 SSRF、ESRF、SPring-8、Diamond 等：**拿到真实样例文件后再加**，不按记忆写格式。
 

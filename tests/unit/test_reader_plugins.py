@@ -111,3 +111,21 @@ def test_plugin_detect_error_is_skipped(monkeypatch, clean_registry, tmp_path, c
         name, _ = readers.detect_format(f)
     assert name == "xdi"
     assert "plugin_broken" in caplog.text
+
+
+class _Thirty(Reader):
+    name = "plugin_thirty"
+    label = ("三十分", "Thirty")
+
+    def detect(self, path, head):
+        return 30
+
+
+def test_plugin_wins_tie_with_generic_columns(monkeypatch, clean_registry, tmp_path):
+    # H9 审查：通用列文本对数值表格给 30；同分时插件优先（插件追加在内置 reader 之后）
+    _patch(monkeypatch, [_FakeEP("thirty", _Thirty)])
+    readers.load_plugins()
+    f = tmp_path / "t.dat"
+    f.write_text("energy mu\n" + "\n".join(f"{8900 + i} {i * 0.01}" for i in range(20)) + "\n", encoding="utf-8")
+    assert readers.BY_NAME["columns"].detect(f, f.read_text()) == 30
+    assert readers.detect_format(f) == ("plugin_thirty", 30)

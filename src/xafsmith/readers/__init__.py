@@ -81,7 +81,8 @@ def detect_format(path):
                 continue
         else:
             s = r.detect(path, head)
-        if s > score:
+        # 插件与内置 reader 同分时插件优先（通用列文本对数值表格给 30，不能压过专门的插件）
+        if s > score or (s == score and s > 0 and any(r is p for p in _PLUGINS)):
             best, score = r.name, s
     return (best, score) if score >= 30 else (None, score)
 
