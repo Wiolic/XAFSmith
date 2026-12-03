@@ -216,6 +216,7 @@ Every module under `src/xafsmith/` (package `__init__.py` / `__main__.py` and th
 | `errors.py` | exception classes and plain-language error explanations |
 | `typedefs.py` | `TypedDict` declarations for configuration, models and fit records (mypy only) |
 | `logs.py` | logging and the diagnostics bundle |
+| `selfcheck.py` | self-check of figure formats and originpro import (`xafsmith selfcheck`, `selfcheck.json` in the diagnostics bundle) |
 | `tasks.py` | cancellable task handle with progress, shared by GUI and CLI |
 | `update.py` | update check against GitHub Releases |
 | `about.py` | author, disclaimer and citation text used everywhere |
