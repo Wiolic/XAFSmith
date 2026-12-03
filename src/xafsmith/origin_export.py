@@ -120,6 +120,31 @@ def _errorbar_parts(ax):
     return data, caps
 
 
+def _even(v, what):
+    v = np.asarray(v, float)
+    d = np.diff(v)
+    if len(v) < 2 or not np.allclose(d, d[0], rtol=1e-9, atol=0):
+        raise ValueError(f"{what}网格不等间距，Origin 矩阵等高线需要等间距 / the {what} grid is not evenly spaced")
+    return float(v[0]), float(v[-1])
+
+
+def _contour_graph(cont, out_dir, book, ax, png):
+    """pubfig.wavelet_fig 给等高线坐标轴挂的数据 → contour graph 说明；矩阵（行 = R、列 = k，无表头）写成 CSV"""
+    k, r, W = cont["k"], cont["r"], cont["W"]
+    k0, k1 = _even(k, "k ")
+    r0, r1 = _even(r, "R ")
+    if W.shape != (len(r), len(k)):
+        raise ValueError(f"小波矩阵形状 {W.shape} 与网格 ({len(r)}, {len(k)}) 不符 / wavelet matrix shape does not match the grid")
+    csv = Path(out_dir) / f"{book}_matrix.csv"
+    np.savetxt(csv, W, delimiter=",")
+    return dict(type="contour", book=book, label=cont.get("label") or book, matrix_csv=str(csv.resolve()),
+                xymap=[k0, k1, r0, r1], levels=list(cont["levels"]), colors=list(cont["colors"]),
+                maxima=[list(p) for p in cont.get("maxima", [])],
+                xlabel=origin_text(ax.get_xlabel()), ylabel=origin_text("R (Å)"),
+                xlim=[k0, k1], ylim=[r0, float(cont["rmax"])],
+                png=str((Path(out_dir) / f"{book}_origin.png").resolve()) if png else None)
+
+
 def figure_spec(fig, out_dir, name, kind="", png=False):
     """从 matplotlib 图取曲线与坐标轴，写 CSV，返回 builder 用的说明（每个坐标轴一张 Origin 图）"""
     out_dir = Path(out_dir)
@@ -127,6 +152,11 @@ def figure_spec(fig, out_dir, name, kind="", png=False):
     graphs = []
     axes = [a for a in fig.axes if a.get_label() != "<colorbar>"]
     for ai, ax in enumerate(axes):
+        cont = getattr(ax, "_xafsmith_contour", None)
+        if cont is not None:                      # H5：小波等高线图 → 一张 Origin 等高线图（矩阵 + 逐级颜色）
+            book = re.sub(r"[^\w]+", "_", f"{name}_{ai + 1}" if len(axes) > 1 else name)[:28]
+            graphs.append(_contour_graph(cont, out_dir, book, ax, png))
+            continue
         ebar, caps = _errorbar_parts(ax)          # C2：误差棒图的端帽线不是曲线；数据线即使只有 2 个点也保留
         lines = [ln for ln in ax.get_lines()
                  if id(ln) not in caps and (len(np.atleast_1d(ln.get_xdata())) > 2 or id(ln) in ebar)]
@@ -198,7 +228,7 @@ def write_script(spec, out_dir):
     return dst
 
 
-KIND_TAG = {"xanes": "XANES", "deriv": "dXANES", "chik": "chik", "chir": "chiR", "trend": "trend"}
+KIND_TAG = {"xanes": "XANES", "deriv": "dXANES", "chik": "chik", "chir": "chiR", "trend": "trend", "wavelet": "WT"}
 
 
 def export_stem(name, kind="", samples=()):
