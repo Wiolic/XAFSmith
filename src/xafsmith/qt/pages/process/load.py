@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from xafsmith import paths
+from xafsmith.readers.base import NoColumnNamesError
 from ... import widgets as W
 from ...state import apply_ref, calib_status, edge_key, load_cfg, raw_files, ref_calib, ref_candidates
 from ...widgets import T, Card, Page
@@ -178,6 +179,15 @@ class LoadPage(Page):
                            "Transmission μ = ln(I0/I1); fluorescence μ = If/I0. The reference is read too and its ΔE "
                            "calibrates every spectrum; spectra in .prj files are kept as they are."), "faint"))
 
+        def open_wizard(path):
+            from ...colwizard import ColumnWizard
+            dlg = ColumnWizard(self.window(), path)
+            dlg.exec()
+            if dlg.saved:
+                W.toast(self, T(f"已保存格式模板“{dlg.saved}”，可在“格式”中选用，也可写进 meta.csv 的 format 列",
+                                f"Template “{dlg.saved}” saved; pick it under “Format” or put it in the format column of meta.csv"))
+                self.refresh()
+
         def read():
             sel = files.value()
             r = ref.value()
@@ -186,6 +196,7 @@ class LoadPage(Page):
                 return
             fpaths = [paths.ROOT / s for s in sel]
             errs = []
+            wiz_path = None            # 第一个因“没有列名”读不进来的文件：读完后自动打开列映射向导
             if r:
                 try:
                     rc = ref_calib(S, r)
@@ -216,22 +227,22 @@ class LoadPage(Page):
                 except Exception as ex:      # noqa: BLE001
                     logs.log.warning("qt.pages.process.read 出错（已忽略或已提示）：%s", p, exc_info=True)
                     errs.append(f"{p.name}: {ex}")
+                    if wiz_path is None and isinstance(ex, NoColumnNamesError):
+                        wiz_path = p
             S.emit("groups")
             if errs:
                 self.notice("err", T(f"{len(errs)} 个文件未读入", f"{len(errs)} file(s) not read"), errs)       # 提示条在重建后仍显示
             self.refresh()
+            if wiz_path is not None:
+                W.toast(self, T(f"{wiz_path.name} 没有列名：请在列映射向导里指定各列",
+                                f"{wiz_path.name} has no column names: map its columns in the wizard"), "warn")
+                open_wizard(wiz_path)
         def wizard():
             sel = files.value()
             if not sel:
                 W.toast(self, T("先在“文件”里选一个数据文件", "Choose a data file under “Files” first"), "warn")
                 return
-            from ...colwizard import ColumnWizard
-            dlg = ColumnWizard(self.window(), paths.ROOT / sel[0])
-            dlg.exec()
-            if dlg.saved:
-                W.toast(self, T(f"已保存格式模板“{dlg.saved}”，可在“格式”中选用，也可写进 meta.csv 的 format 列",
-                                f"Template “{dlg.saved}” saved; pick it under “Format” or put it in the format column of meta.csv"))
-                self.refresh()
+            open_wizard(paths.ROOT / sel[0])
         card.add(W.hbox(W.button(T("列映射向导…", "Column mapping wizard…"), slot=wizard,
                                  tip=T("文件格式不被自动识别、或列名不规范时：预览各列 → 指定能量 / I0 / It / If → 试读 → 保存为模板",
                                        "When a file is not recognised or its column names are non-standard: preview, map columns, test, save as a template")),

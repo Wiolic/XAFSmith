@@ -1,5 +1,6 @@
 """演示项目：载入谱（按样品 / 直接读文件）与逐页构建（原 demo_suite 前三段）。"""
 import time
+from pathlib import Path
 
 from helpers import W, click, need, pump, say, step, wait
 
@@ -48,3 +49,45 @@ def test_all_pages(app, w, ctx, proj):
         w.go(key)
         pump(app)
         step(f"页面 {key}（{time.time() - t:.1f} s）", n)
+
+
+def test_headerless_files(app, w, ctx, proj, monkeypatch):
+    """载入谱：无列名两列文件直接读入；无列名三列文件读入失败后自动打开列映射向导（H3a）"""
+    need(ctx, "loaded")
+    import numpy as np
+
+    from xafsmith import paths
+    from xafsmith.qt.colwizard import ColumnWizard
+    from xafsmith.readers import read_scan
+    S, P = w.S, w.pages
+    ref = "data/raw/public/ni_metal_rt.xdi"
+    g0 = read_scan(paths.ROOT / ref)
+    two, three = "data/raw/public/h3a_two_col.dat", "data/raw/public/h3a_three_col.dat"
+    np.savetxt(paths.ROOT / two, np.column_stack([g0.energy, g0.mu]), fmt="%.8g")
+    np.savetxt(paths.ROOT / three, np.column_stack([g0.energy, g0.mu, g0.mu]), fmt="%.8g")
+    opened = []
+    monkeypatch.setattr(ColumnWizard, "exec", lambda self: opened.append(Path(self.path).name) or 0)
+    try:
+        P["load"].refresh()
+        n = len(W.ERRORS)
+        W.find(P["load"], "imp_files").set_value([two], emit=True)
+        click(P["load"], "读入")
+        pump(app)
+        step("读入无列名两列文件", n)
+        say(two in S.groups and S.groups[two].element == "Ni" and "columns" in S.groups[two].meta_guessed and not opened,
+            f"两列文件读入：{S.groups.get(two) and (S.groups[two].element, S.groups[two].edge)}，向导未打开")
+        n = len(W.ERRORS)
+        W.find(P["load"], "imp_files").set_value([three], emit=True)
+        click(P["load"], "读入")
+        pump(app)
+        step("读入无列名三列文件", n)
+        say(three not in S.groups and opened == ["h3a_three_col.dat"], f"三列文件未读入，向导已打开：{opened}")
+    finally:
+        for lab in (two, three):
+            S.groups.pop(lab, None)
+            f = paths.ROOT / lab
+            if f.exists():
+                f.unlink()
+        S.emit("groups")
+        P["load"].clear_notice()
+        P["load"].refresh()
