@@ -248,12 +248,12 @@ Every module under `src/xafsmith/` (package `__init__.py` / `__main__.py` and th
 | `xanes.py` | XANES: edge position, white line, valence calibration, pre-edge peaks |
 | `mut_planner.py` | sample design: total μt, edge step, mass / layers, nearby edges |
 | `report.py` | figures with automatic captions and result tables |
-| `pubfig.py` | journal-style figures (TIFF / PNG / SVG / PDF) |
+| `pubfig.py` | journal-style figures (TIFF / PNG / SVG / PDF); `wavelet_fig` draws the wavelet maps from `wavelet.compute` and attaches the contour levels and colours for the Origin export |
 | `summary.py` | project summary workbook and HTML report |
 | `methods_text.py` | methods paragraph (Chinese + English) from the parameters actually used |
 | `si_text.py` | Supporting Information tables from saved fits |
-| `origin_export.py` | figures as an Origin project (.opju) |
-| `origin_builder.py` | stand-alone Origin project builder (needs only `originpro` and pandas) |
+| `origin_export.py` | figures as an Origin project (.opju): reads the drawn figure into a spec (line graphs, trend panels, wavelet contour graphs) |
+| `origin_builder.py` | stand-alone Origin project builder (needs only `originpro` and pandas); line / trend graphs and matrix + filled-contour graphs |
 
 ### GUI (`qt/`) / 图形界面
 
