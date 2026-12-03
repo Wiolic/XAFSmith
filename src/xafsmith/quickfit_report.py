@@ -257,7 +257,7 @@ def write(res, out_dir, lang="zh", table=None, now=None, failures=None):
         try:
             make().savefig(out / f, dpi=DPI)
             figs.append(f)
-        except Exception as exc:      # noqa: BLE001  H2：一张图失败不影响其余
+        except Exception as exc:      # noqa: BLE001  （H2）一张图失败不影响其余
             logs.log.warning("quickfit_report：%s 未保存", f, exc_info=True)
             failed.append((f, f"{type(exc).__name__}: {exc}"))
     n0 = len(failed)
