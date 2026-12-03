@@ -6,8 +6,8 @@ Releases are Windows-only for 1.x (installer + portable zip). macOS packaging is
 ## 1. Prepare / 准备
 
 1. All changes merged to `main`; CI (`ci.yml`) green on Windows and Ubuntu.
-2. Version number in **both** `pyproject.toml` (`version`) and `src/xafsmith/__init__.py` (`__version__`).
-   `release.yml` refuses a tag that does not match.
+2. Version number only in `src/xafsmith/__init__.py` (`__version__`; `pyproject.toml` reads it as a dynamic
+   version since v1.4.3). `release.yml` refuses a tag that does not match.
 3. `CHANGELOG.md`: move *Unreleased* to the new version with the date; record the measured installer and
    unpacked sizes (from `build/size_report.csv` and `dist/`).
 4. Version references in `README.md` / `README_en.md` (citation line) and `CITATION.cff`.
@@ -25,10 +25,10 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Iscc "<path>\ISCC.
 
 | Step | What it checks |
 |---|---|
-| 1 | creates `.venv-build` (separate from your `.venv`), installs XAFSmith, **removes MKL** |
+| 1 | creates `.venv-build` (separate from your `.venv`), installs XAFSmith with the `dev` and `origin` extras (originpro), **removes MKL** |
 | 2 | `pytest tests/unit tests/benchmark` in that environment (numerical results without MKL) |
 | 3 | PyInstaller; `size_report.py` size guard (default limit 550 MB unpacked; forbidden packages) |
-| 4 | smoke test of the packaged `xafsmith-cli.exe`: `--version`, `validate`, `process` on a copy of the demo project, Cu-foil fit compared with the benchmark (S0² 0.917, ΔE0 4.37 eV, σ² 0.00867 Å²) |
+| 4 | smoke test of the packaged `xafsmith-cli.exe`: `--version`, `selfcheck --require-origin` (all five image formats, originpro bundled), `validate`, `process` on a copy of the demo project, `figure` in PNG / TIFF / SVG / PDF / EPS, Cu-foil fit compared with the benchmark (S0² 0.917, ΔE0 4.37 eV, σ² 0.00867 Å²) |
 | 5 | Inno Setup installer, portable zip, `SHA256SUMS.txt` in `dist/` |
 
 Options: `-SkipTests`, `-SkipInstaller`, `-LimitMB`, `-Python`, `-Iscc`.
