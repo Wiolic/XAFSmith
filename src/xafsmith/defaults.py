@@ -44,3 +44,7 @@ FIT_PARAM_DEFAULTS: dict[str, Any] = dict(
     ss=(0.003, True, 0.0, 0.05),           # ss*
     dr=(0.0, True, -0.5, 0.5),             # dr*
     other=(1.0, True, None, None))
+
+# 路径预览（pathpreview）：名义参数（S0²=1、N=简并度、ΔE0=ΔR=0，σ² 可改）与无参照样品时的 FT 设置
+PATH_PREVIEW = dict(sigma2=0.003, kstep=0.05, kmax_calc=20.0)
+PATH_PREVIEW_FT = dict(kmin=3.0, kmax=12.0, kweight=2, window="hanning", dk=1.0)
