@@ -74,7 +74,7 @@ def environment_info():
     from . import __version__
     info = {"xafsmith": __version__, "python": sys.version.split()[0], "platform": platform.platform(),
             "time": datetime.now().isoformat(timespec="seconds")}
-    for mod in ("numpy", "scipy", "lmfit", "larch", "xraydb", "PySide6", "matplotlib", "pandas"):
+    for mod in ("numpy", "scipy", "lmfit", "larch", "xraydb", "PySide6", "matplotlib", "pandas", "originpro", "OriginExt"):
         try:
             m = __import__(mod)
             info[mod] = getattr(m, "__version__", None) or getattr(getattr(m, "version", None), "__version__", "?")
@@ -91,6 +91,11 @@ def diagnostics_zip(dest=None, root=None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("environment.json", json.dumps(environment_info(), ensure_ascii=False, indent=2))
+        try:
+            from . import selfcheck
+            z.writestr("selfcheck.json", json.dumps(selfcheck.run(), ensure_ascii=False, indent=2))
+        except Exception:
+            z.writestr("selfcheck.json", json.dumps({"error": format_exc()}, ensure_ascii=False, indent=2))
         for f in sorted(LOG_DIR.glob("xafsmith.log*")):
             z.write(f, f"logs/{f.name}")
         cfg = root / paths.MARKER

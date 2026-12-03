@@ -40,6 +40,7 @@ AI 助手：
 
   xafsmith gui                           图形界面（独立桌面窗口）
   xafsmith docs                          文档位置
+  xafsmith selfcheck [--require-origin]  自检：图片导出五种格式（png/tiff/svg/pdf/eps）与 originpro；任一格式失败退出码 1
   xafsmith cite                          引用方式与免责声明（论文中使用请引用本仓库）
 
 所有命令都可加 --project <目录>；不加时从当前目录向上查找 xafsmith.json。原始数据只读。
@@ -181,6 +182,26 @@ def cmd_docs(a):
     print(DOCS)
     for f in sorted(DOCS.glob("*.md")):
         print("  ", f.name)
+
+
+def cmd_selfcheck(a):
+    from . import selfcheck
+    r = selfcheck.run()
+    bad = 0
+    for fmt, v in r["formats"].items():
+        print(f"  {fmt:5s} {'通过 ok' if v['ok'] else '失败 FAIL  ' + v['error']}")
+        bad += not v["ok"]
+    o = r["originpro"]
+    if o["ok"]:
+        print(f"  originpro 可导入 importable（originpro {o['version']}，OriginExt {o['originext_version']}；"
+              "import 不会启动 Origin / does not start Origin）")
+    else:
+        print(f"  originpro 不可导入 not importable  {o['error']}")
+        if a.require_origin:
+            bad += 1
+    print("自检通过 / selfcheck passed" if not bad else "自检未通过 / selfcheck FAILED")
+    if bad:
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------- 数据处理
@@ -941,6 +962,9 @@ def build_parser():
     p.set_defaults(f=cmd_methods)
     p = sp.add_parser("update", help="检查/安装新版本"); p.add_argument("--check", action="store_true")
     p.set_defaults(f=cmd_update)
+    p = sp.add_parser("selfcheck", help="自检：图片导出格式与 originpro")
+    p.add_argument("--require-origin", action="store_true", help="originpro 不可导入也算失败")
+    p.set_defaults(f=cmd_selfcheck)
     for name in ("gui", "app"):
         sp.add_parser(name, help="图形界面（独立桌面窗口）").set_defaults(f=cmd_gui)
     return ap
