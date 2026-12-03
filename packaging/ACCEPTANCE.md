@@ -33,6 +33,14 @@
 - [ ] 5.1 卸载后，桌面上的演示项目副本和 `%USERPROFILE%\.xafsmith\` 日志**仍在**
 - [ ] 5.2 重新安装、以及覆盖安装（装旧版再装新版）均正常，不丢设置
 
+## 6. 导出（v1.5.0 起）
+- [ ] 6.1 图片导出：TIFF / PNG / SVG / PDF 四种一起导出，全部生成
+- [ ] 6.2 小波变换页“导出数据与图”成功（含 SVG）
+- [ ] 6.3 装有 Origin 2021 及以上的电脑：图片导出“导出 Origin 工程”直接生成 .opju，能在 Origin 打开
+- [ ] 6.4 没有 Origin 的电脑：得到数据与 build_origin.py，提示里写明原因
+- [ ] 6.5 诊断包里有 selfcheck.json，五种格式均 ok，originpro ok
+- [ ] 6.6 命令行 `xafsmith-cli selfcheck --require-origin` 退出码 0
+
 ## 结论
 - 总体：通过 / 不通过　日期：______
 - 失败项与现象：
