@@ -77,21 +77,45 @@ def make_group(energy, i0=None, i1=None, ifl=None, mu=None, mode="trans", elemen
 
 
 # ------------------------------------------------------------------ 文本表格
+_SEP = re.compile(r"[\s,;]+")                 # 分隔符：空白、逗号、分号、制表符
+_COMMENT = "#!;%*"                              # 以这些字符开头的行是注释行，不作数据
+
+
+def _decode(raw):
+    """文本字节 → str：UTF-8（含 BOM）优先；有 UTF-16 BOM 按 UTF-16；UTF-8 解出的替换字符 > 1% 时改用 GBK。"""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw[:len(raw) - len(raw) % 2].decode("utf-16", errors="ignore")
+    if raw[:3] == b"\xef\xbb\xbf":
+        raw = raw[3:]
+    text = raw.decode("utf-8", errors="replace")
+    if text.count("�") > 0.01 * max(len(text), 1):
+        return raw.decode("gbk", errors="ignore")
+    return raw.decode("utf-8", errors="ignore")
+
+
 def read_text(path, nbytes=None):
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        return f.read() if nbytes is None else f.read(nbytes)
+    with open(path, "rb") as f:
+        raw = f.read() if nbytes is None else f.read(nbytes)
+    return _decode(raw)
+
+
+def _to_float(tok):
+    try:
+        return float(tok)
+    except ValueError:
+        return float(tok.replace("D", "E").replace("d", "e"))        # Fortran 指数 1.0D-03（只在 float 失败后重试）
 
 
 def split_table(text):
-    """把文本分成 (数据行之前的行, 数据数组)。以 # 开头的行不当作数据；列数取出现最多的列数。"""
+    """把文本分成 (数据行之前的行, 数据数组)。以 # ! ; % * 开头的行不当作数据；列数取出现最多的列数。"""
     pre, rows = [], []
     for line in text.splitlines():
         s = line.strip()
         if not s:
             continue
-        if s[0] != "#":
+        if s[0] not in _COMMENT:
             try:
-                vals = [float(x) for x in re.split(r"[\s,]+", s)]
+                vals = [_to_float(x) for x in _SEP.split(s)]
             except ValueError:
                 vals = None
             if vals is not None and len(vals) >= 2:
@@ -111,7 +135,7 @@ def header_names(pre, ncols, xdi_cols=None):
     if xdi_cols and len(xdi_cols) == ncols:
         return [c[0] for c in xdi_cols], [c[1] for c in xdi_cols]
     for line in reversed(pre):
-        toks = line.lstrip("#").strip().split()
+        toks = [t for t in _SEP.split(line.lstrip(_COMMENT).strip()) if t]
         if len(toks) != ncols:
             continue
         ok = True

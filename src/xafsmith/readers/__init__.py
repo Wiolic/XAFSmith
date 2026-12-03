@@ -6,7 +6,7 @@ import importlib.metadata
 from pathlib import Path
 
 from xafsmith import logs
-from .base import ReadError, Reader, guess_element_edge     # noqa: F401
+from .base import ReadError, Reader, guess_element_edge, read_text     # noqa: F401
 from .formats import (AthenaXmuReader, BsrfReader, ColumnsReader, PrjReader, XdacReader,  # noqa: F401
                       XdiReader)
 
@@ -59,8 +59,7 @@ def list_formats():
 
 
 def _head(path, n=4096):
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        return f.read(n)
+    return read_text(path, n)
 
 
 def detect_format(path):
