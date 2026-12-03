@@ -67,6 +67,10 @@ def read_direct(path, *, fmt=None, columns=None, mode=None, templates=None, elem
         return [(f"{path.stem}:{getattr(g, 'group_name', g.label)}", g) for g in gs]
     g = gs[0]
     if element and element.strip():
+        if "columns" in getattr(g, "meta_guessed", []):      # H3a：无列名两列只在找得到该元素的吸收边时才按“能量、μ”接受
+            from .readers.base import NoColumnNamesError, guess_element_edge
+            if not any(c[0] == element.strip() for c in guess_element_edge(g.energy, g.mu)[2]):
+                raise NoColumnNamesError()
         g.element = element.strip()
         g.edge = guess_edge(g.element, float(np.median(g.energy)))
     lab = path.relative_to(paths.ROOT).as_posix()

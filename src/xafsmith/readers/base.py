@@ -256,6 +256,7 @@ def table_to_group(path, fmt, pre, data, names, units, columns=None, mode=None, 
     ncols = data.shape[1]
     hint = None
     headerless = False
+    edge_guess = None                   # 无列名两列时接受检查已算过的 guess_element_edge 结果，下面复用
     if columns:
         roles = user_roles(columns, names, ncols)
         mode = mode or columns.get("mode")
@@ -280,7 +281,8 @@ def table_to_group(path, fmt, pre, data, names, units, columns=None, mode=None, 
             raise ReadError("能量列不单调（既有上升又有下降），可能选错了列或文件含多段扫描",
                             "Energy column is not monotonic (wrong column or multi-scan file?)")
         if headerless:                  # 接受条件：能量跨度 ≤ 3000 eV，且找得到吸收边候选（给了元素时要找到该元素的边）
-            _, _, cands = guess_element_edge(energy, data[:, 1])
+            edge_guess = guess_element_edge(energy, data[:, 1])
+            cands = edge_guess[2]
             if (float(np.ptp(energy)) > 3000 or not cands
                     or (element is not None and not any(c[0] == element for c in cands))):
                 raise NoColumnNamesError()
@@ -328,8 +330,11 @@ def table_to_group(path, fmt, pre, data, names, units, columns=None, mode=None, 
         raise ReadError(f"通道不全，无法计算 μ：已识别 {mapped}（透射需要 I0+It，荧光需要 I0+If，或提供 μ 列）",
                         f"Cannot compute μ from channels {mapped}")
     if element is None or edge is None:
-        mu_chk = mu if mu is not None else compute_mu(i0, it, ifl, mode)
-        el, ed, cands = guess_element_edge(energy, mu_chk)
+        if edge_guess is not None:      # 无列名两列：μ 就是第 2 列，结果与接受检查时相同
+            el, ed, cands = edge_guess
+        else:
+            mu_chk = mu if mu is not None else compute_mu(i0, it, ifl, mode)
+            el, ed, cands = guess_element_edge(energy, mu_chk)
         if element is not None and edge is None:        # 文件头只给了元素：在候选里找该元素的边
             same = [c for c in cands if c[0] == element]
             if same:

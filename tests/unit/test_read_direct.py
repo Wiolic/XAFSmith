@@ -82,3 +82,17 @@ def test_element_override_guesses_edge_from_energy():
     assert g.element == "Fe" and g.edge == guess_edge("Fe", float(np.median(g.energy)))
     ((_, g2),) = xio.read_direct(PUB / "cu_metal_rt.xdi", element="   ")      # 空白 = 不覆盖
     assert g2.element == "Cu"
+
+
+def test_headerless_two_columns_element_must_have_edge(tmp_path, monkeypatch):
+    # H9 审查：无列名两列 + 用户给了元素 → 找不到该元素的边就交给列映射向导（NoColumnNamesError），找得到照常读入
+    from xafsmith.readers.base import NoColumnNamesError
+    monkeypatch.setattr(paths, "ROOT", tmp_path)
+    e = np.linspace(8919.0, 9179.0, 120)
+    mu = 0.3 + 0.8 / (1 + np.exp(-(e - 8979.0) / 2.0))
+    f = tmp_path / "h.dat"
+    f.write_text("\n".join(f"{a:.8g} {b:.8g}" for a, b in zip(e, mu, strict=True)) + "\n", encoding="utf-8")
+    with pytest.raises(NoColumnNamesError):
+        xio.read_direct(f, element="Fe")
+    ((_, g),) = xio.read_direct(f, element="Cu")
+    assert (g.element, g.edge) == ("Cu", "K")
