@@ -5,7 +5,7 @@
   1. 独立构建环境 .venv-build（不动日常 .venv）：pip install -e .[dev,origin] pyinstaller（origin = originpro，图片导出直接生成 .opju 用），然后卸载 mkl / mkl_fft（larch 回退到 scipy.fftpack）
   2. 在构建环境里跑 pytest（unit + benchmark）——证明去掉 MKL 后数值不变
   3. PyInstaller 构建 → size_report 体积护栏（超限或出现禁用包则失败）
-  4. 冒烟测试：--version / validate / process / fit Cu 箔（amp≈0.92、ΔE0≈4.4）
+  4. 冒烟测试：--version / selfcheck / validate / process / figure（五种格式）/ fit Cu 箔（amp≈0.92、ΔE0≈4.4）
   5. Inno Setup（iscc）生成安装程序 + 便携 zip
 任一步失败即停止（退出码非 0）。
 #>
@@ -55,8 +55,16 @@ $demo = Join-Path ([IO.Path]::GetTempPath()) ("xafsmith_demo_" + [guid]::NewGuid
 Copy-Item -Recurse (Join-Path $root "tests\data\demo_project") $demo
 try {
     Run $cli @("--version")
+    # 自检：五种图片格式都能写出，且 originpro 随安装包带上（import 不会启动 Origin）；失败即构建失败
+    Run $cli @("selfcheck", "--require-origin")
     Run $cli @("--project", $demo, "validate")
     Run $cli @("--project", $demo, "process")
+    # 图片导出冒烟：五种格式都要生成（SVG / PDF / EPS 曾因缺矢量后端在安装包里崩溃）
+    Run $cli @("--project", $demo, "figure", "--kind", "chir", "--samples", "cu_metal_rt", "--formats", "png", "tiff", "svg", "pdf", "eps")
+    $figdir = Join-Path $demo "output\figs\journal"
+    foreach ($ext in "png", "tiff", "svg", "pdf", "eps") {
+        if (-not (Get-ChildItem $figdir -Filter "chir_*.$ext" -ErrorAction SilentlyContinue)) { throw "figure 冒烟：没有生成 .$ext" }
+    }
     # Cu 箔拟合冒烟：模型与 feffcu01.dat（larch 教程）临时写进演示项目副本，结果与 larch 教程值比对
     New-Item -ItemType Directory -Force (Join-Path $demo "output\feff\cu"), (Join-Path $demo "models") | Out-Null
     Copy-Item (Join-Path $root "tests\data\benchmark\feffcu01.dat") (Join-Path $demo "output\feff\cu\")
