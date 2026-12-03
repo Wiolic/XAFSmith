@@ -68,3 +68,14 @@ def test_cli_figure_partial_failure_exit_1(tmp_path, monkeypatch, capsys):
     cap = capsys.readouterr()
     assert (tmp_path / "t.png").is_file() and (tmp_path / "t.txt").is_file() and not (tmp_path / "t.svg").exists()
     assert "未保存 / not saved: svg" in cap.err and "ModuleNotFoundError" in cap.err
+
+
+def test_report_layout_error_is_recorded_not_raised(tmp_path, monkeypatch):
+    # H9 审查：tight_layout（渲染全部文字）出错也只记在 fig.save_error，不中断整批
+    from xafsmith import report
+
+    def boom(self, *a, **k):
+        raise ValueError("bad mathtext")
+    monkeypatch.setattr(Figure, "tight_layout", boom)
+    fig = report._save(Figure(), tmp_path / "x.png")
+    assert fig.save_error == "ValueError: bad mathtext" and not (tmp_path / "x.png").exists()
