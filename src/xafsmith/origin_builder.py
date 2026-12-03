@@ -28,6 +28,91 @@ def _lt(op, lay, expr):
     return float(op.lt_float("__xs"))
 
 
+def _minors(nb):
+    """色标的次级数：nb（色带数）能被 m+1 整除且主级数 nb/(m+1) ≤ 10 的第一个 m（4、3、2、1），否则 0"""
+    return next((m for m in (4, 3, 2, 1) if nb % (m + 1) == 0 and nb // (m + 1) <= 10), 0)
+
+
+def _rgb(hex_):
+    h = hex_.lstrip("#")
+    return f"color({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)})"
+
+
+def _build_contour(g, op, st, font, fs, W, H, left, top):
+    """矩阵等高线图（H5）。g：type="contour"、matrix_csv（行 = R、列 = k，无表头）、xymap = [k0, k1, r0, r1]、
+    levels（等间距边界）、colors（每个色带一个 #RRGGBB，数量 = len(levels) − 1）、maxima（[[k, R], …]，可空）、
+    label、xlabel / ylabel（Origin 富文本）、xlim / ylim、png。数值与颜色全部来自 matplotlib 图，Origin 不另算。
+    不用会弹对话框的 LabTalk（如 type -b）：隐藏的 Origin 会卡死。"""
+    import numpy as np
+    import pandas as pd
+    mat = np.loadtxt(g["matrix_csv"], delimiter=",", ndmin=2)
+    ms = op.new_sheet("m", lname=g["label"])
+    ms.from_np(mat)
+    ms.xymap = tuple(float(v) for v in g["xymap"])
+    gp = op.new_graph(lname=g["label"], template="contour")
+    gp.lt_exec("page.aa=1;")
+    lay = gp[0]
+    p = lay.add_plot(ms, colz=0, type="contour")
+    lay.rescale()
+    levels, cols = list(g["levels"]), list(g["colors"])
+    nb = len(levels) - 1
+    mn = _minors(nb)
+    p.zlevels = {"minors": mn, "levels": levels[::mn + 1]}
+    cmds = [f"layer.plot1.cmap.color{i + 1}={_rgb(c)}; layer.plot1.cmap.line{i + 1}=0; layer.plot1.cmap.label{i + 1}=0;"
+            for i, c in enumerate(cols)]
+    cmds.append(f"layer.plot1.cmap.line{nb + 1}=0; layer.plot1.cmap.label{nb + 1}=0;"
+                f"layer.plot1.cmap.colorBelow={_rgb(cols[0])}; layer.plot1.cmap.colorAbove={_rgb(cols[-1])};")
+    lay.lt_exec("".join(cmds))
+    if g.get("maxima"):
+        mx = op.new_sheet("w", lname=f"{g['label']} maxima")
+        mx.from_df(pd.DataFrame({"k": [q[0] for q in g["maxima"]], "R": [q[1] for q in g["maxima"]]}))
+        mx.cols_axis("XY")
+        q = lay.add_plot(mx, coly=1, colx=0, type="s")
+        q.color = "#FFFFFF"
+        q.symbol_kind = st.get("contour_max_kind", 6)         # 6 = +
+        q.symbol_size = st.get("contour_max_size", 24)
+    (x0, x1), (y0, y1) = g["xlim"], g["ylim"]
+    lay.lt_exec(f"layer.x.from={x0}; layer.x.to={x1}; layer.y.from={y0}; layer.y.to={y1};")
+    lw_ax = st.get("axis_w", 2)
+    tl = st.get("tick_len", 6)
+    lay.lt_exec(
+        f"layer.x.thickness={lw_ax}; layer.y.thickness={lw_ax}; layer.x2.thickness={lw_ax}; layer.y2.thickness={lw_ax};"
+        f"layer.x.ticklength={tl}; layer.y.ticklength={tl}; layer.x2.ticklength={tl}; layer.y2.ticklength={tl};"
+        "layer.x.minorTicks=1; layer.y.minorTicks=1;"
+        "layer.x.showAxes=3; layer.y.showAxes=3; layer.x.showLabels=1; layer.y.showLabels=1;"
+        "layer.x.ticks=10; layer.y.ticks=10; layer.x2.ticks=0; layer.y2.ticks=0;"
+        f"layer.x.label.pt={fs}; layer.y.label.pt={fs};"
+        f"layer.x.label.font=font({font}); layer.y.label.font=font({font});")
+    xl = g.get("xlabel", "").replace('"', "'")
+    yl = g.get("ylabel", "").replace('"', "'")
+    lay.lt_exec(f'xb.text$="{xl}"; yl.text$="{yl}"; xb.fsize={fs}; yl.fsize={fs};'
+                f"xb.font=font({font}); yl.font=font({font});")
+    lay.lt_exec(f'Spectrum1.title$=""; Spectrum1.labels.size={fs}; Spectrum1.labels.font=font({font});')
+    # 页面与色标：位置单位是页面像素（page.resx 像素 / 英寸）；页面右侧留出色标与数字的位置
+    gap, right = st.get("contour_cb_gap", 0.8), st.get("contour_right", 9.5)
+    res = _lt(op, lay, "page.resx") or 600.0
+    pw, ph = (left + W + right) / 2.54 * res, (top + H + 4.2) / 2.54 * res
+    # 图形页的宽高比被锁定（改宽度会按比例改高度）：先改宽度读出比例，高度不够时按比例加宽，只用宽度定页面
+    gp.lt_exec(f"page.width={int(pw)};")
+    ratio = _lt(op, lay, "page.height") / _lt(op, lay, "page.width")
+    if ratio > 0 and ph / ratio > pw:
+        gp.lt_exec(f"page.width={int(ph / ratio) + 1};")
+    extra = max(0.0, _lt(op, lay, "page.height") / res * 2.54 - (top + H + 4.2))     # 比例锁定时页面偏高：多出的空白上下均分
+    top += extra / 2
+    lay.lt_exec(f"layer.unit=3; layer.left={left}; layer.top={top}; layer.width={W}; layer.height={H};")
+    sl, st_, sh = int((left + W + gap) / 2.54 * res), int(top / 2.54 * res), int(H / 2.54 * res)
+    for _ in range(3):                      # 页面 / 图层改动后色标位置会被 Origin 挪动：设置后读回，对不上就再设
+        lay.lt_exec(f"Spectrum1.left={sl}; Spectrum1.top={st_}; Spectrum1.height={sh};")
+        if abs(_lt(op, lay, "Spectrum1.left") - sl) < 2:
+            break
+    lay.lt_exec("label -r legend;")
+    if g.get("png"):
+        try:
+            gp.save_fig(g["png"], width=1600)
+        except Exception:  # noqa: BLE001
+            logs.log.warning("origin_builder._build_contour 出错（已忽略或已提示）：%s", g.get("png"), exc_info=True)
+
+
 def build(spec, op=None, show=False):
     import pandas as pd
     if op is None:
@@ -41,6 +126,9 @@ def build(spec, op=None, show=False):
     W, H = st.get("layer_w", 25.0), st.get("layer_h", 19.0)
     left, top = st.get("left", 4.8), st.get("top", 1.25)
     for g in spec["graphs"]:
+        if g.get("type") == "contour":          # H5：小波等高线图（矩阵 + 逐级颜色），见 _build_contour
+            _build_contour(g, op, st, font, fs, W, H, left, top)
+            continue
         df = pd.read_csv(g["csv"])
         wb = op.new_book("w", lname=g["book"])
         wks = wb[0]
