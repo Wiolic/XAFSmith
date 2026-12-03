@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .base import (ReadError, Reader, auto_roles, header_names, make_group, nearest_edge, read_text,
+from .base import (ReadError, _energy_to_ev, Reader, auto_roles, header_names, make_group, nearest_edge, read_text,
                    split_table, table_to_group)
 
 _BSRF_ELEM = re.compile(r"Element:\s*([A-Z][a-z]?)\s*,\s*([\d.]+)\s*eV\s*,\s*(.*)$")
@@ -116,6 +116,34 @@ class XdiReader(Reader):
         xdi_cols = [cols[i] for i in sorted(cols)] if cols else None
         return meta, xdi_cols
 
+    def _read_multicolumn(self, path, kind, meta, data, names, units, el, ed, group):
+        """Athena（Demeter）多列导出：第 1 列能量，其余每列一条谱（只收 μ(E)，其他类型明确拒绝）。"""
+        low = kind.lower()
+        if "mu(e)" not in low or "deriv" in low:
+            what = kind.replace("multicolumn", "").strip()
+            raise ReadError(f"这是 Athena 导出的“{what}”，不是 μ(E)：请在 Athena 里导出 μ(E) 或 norm(E)",
+                            f"This is an Athena export of '{what}', not μ(E); export μ(E) or norm(E) from Athena")
+        if not names or len(names) != data.shape[1] or data.shape[1] < 2:
+            raise ReadError(f"{path.name}：多列导出的列名与数据列数不符", f"{path.name}: column names do not match the data columns")
+        guessed = []
+        energy = _energy_to_ev(data[:, 0], names[0], units[0] if units else "", guessed)
+        e_nom = _f(meta.get("Scan.edge_energy"))
+        warn = [("Athena 导出的归一化 μ(E)；XAFSmith 会重新归一化，与 Athena 的归一化参数可能不同"
+                 " / normalized μ(E) exported by Athena; XAFSmith normalizes it again")] if "normalized" in low else []
+        out = []
+        for i in range(1, data.shape[1]):
+            if group is not None and names[i] != group:
+                continue
+            g = make_group(energy, mu=data[:, i], mode=None, element=el, edge=ed if el else None, e_nominal=e_nom,
+                           filename=path, label=names[i], source="xdi", fmt=self.name, mu_from="file",
+                           columns={"energy": [names[0]], "mu": [names[i]]}, guessed=list(guessed), warnings=list(warn))
+            g.group_name = names[i]
+            g.xdi_meta = meta
+            out.append(g)
+        if group is not None and not out:
+            raise ReadError(f"文件中没有组“{group}”", f"No group '{group}' in the file")
+        return out
+
     def read(self, path, mode=None, columns=None, group=None):
         path = Path(path)
         text = read_text(path)
@@ -125,6 +153,9 @@ class XdiReader(Reader):
         el = meta.get("Element.symbol") or meta.get("Scan.element")
         ed = meta.get("Element.edge") or meta.get("Scan.edge")
         el = el if _valid_symbol(el) else None
+        kind = meta.get("Demeter.output_filetype", "")
+        if "multicolumn" in kind and not columns:
+            return self._read_multicolumn(path, kind, meta, data, names, units, el, ed, group)
         desc = "; ".join(x for x in (meta.get("Sample.name"), meta.get("Sample.prep"),
                                      meta.get("Sample.notes")) if x)
         g = table_to_group(path, self.name, pre, data, names, units, columns=columns, mode=mode,

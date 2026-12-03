@@ -175,9 +175,9 @@ class LoadPage(Page):
                                W.fields((T("能量列", "Energy col"), ecol), (T("I0 列", "I0 col"), i0c), (T("I1 列", "I1 col"), i1c),
                                         (T("If 列", "If col"), ifc), (T("μ 列（-1 由 I 计算）", "μ col (-1: from I)"), muc),
                                         (T("元素", "Element"), elem))))
-        card.add(W.label(T("透射 μ = ln(I0/I1)；荧光 μ = If/I0。参比会一起读入，并用它的 ΔE 校准所有谱；.prj 中的谱保持原样。",
+        card.add(W.label(T("透射 μ = ln(I0/I1)；荧光 μ = If/I0。参比会一起读入，并用它的 ΔE 校准所有谱；.prj 与 Athena 多列导出中的谱保持原样。",
                            "Transmission μ = ln(I0/I1); fluorescence μ = If/I0. The reference is read too and its ΔE "
-                           "calibrates every spectrum; spectra in .prj files are kept as they are."), "faint"))
+                           "calibrates every spectrum; spectra in .prj files and Athena multicolumn exports are kept as they are."), "faint"))
 
         def open_wizard(path):
             from ...colwizard import ColumnWizard
@@ -212,7 +212,7 @@ class LoadPage(Page):
                     cols = {"energy": ecol.value(), "i0": i0c.value(), "it": i1c.value(), "if": ifc.value(),
                             "mu": muc.value()} if fm == "columns_by_index" else None
                     got = xio.read_direct(p, fmt=fm, columns=cols, mode=mode.value(), templates=fcfg, element=elem.text())
-                    if p.suffix.lower() == ".prj" and fm in ("auto", "prj"):
+                    if (p.suffix.lower() == ".prj" and fm in ("auto", "prj")) or len(got) > 1:     # .prj 与 Athena 多列导出：多条谱，保持原样
                         for lab, g in got:
                             S.groups[lab] = g
                         continue

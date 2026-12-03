@@ -91,3 +91,39 @@ def test_headerless_files(app, w, ctx, proj, monkeypatch):
         S.emit("groups")
         P["load"].clear_notice()
         P["load"].refresh()
+
+
+def test_athena_multicolumn(app, w, ctx, proj):
+    """载入谱：Athena 多列导出一个文件读出多条谱（H3b）"""
+    need(ctx, "loaded")
+    from xafsmith import paths
+    from xafsmith.readers import read_scan
+    S, P = w.S, w.pages
+    ref = "data/raw/public/ni_metal_rt.xdi"
+    g0 = read_scan(paths.ROOT / ref)
+    names = ["h3b_a", "h3b_b", "h3b_c"]
+    rel = "data/raw/public/h3b_multi.txt"
+    head = ["# XDI/1.0 Demeter/0.9.26", "# Demeter.output_filetype: multicolumn normalized mu(E)", "# Element.symbol: Ni",
+            "# Element.edge: K", "# Column.1: energy eV"] + [f"# Column.{i + 2}: {n}" for i, n in enumerate(names)] + [
+            "#------------------------", "#  energy  " + "  ".join(names)]
+    rows = [f"{e:.4f} " + " ".join(f"{m * (1 + 0.1 * i):.8E}" for i in range(3)) for e, m in zip(g0.energy, g0.mu, strict=True)]
+    (paths.ROOT / rel).write_text("\n".join(head + rows) + "\n", encoding="utf-8")
+    labs = [f"h3b_multi:{n}" for n in names]
+    try:
+        P["load"].refresh()
+        n = len(W.ERRORS)
+        W.find(P["load"], "imp_files").set_value([rel], emit=True)
+        click(P["load"], "读入")
+        pump(app)
+        step("读入 Athena 多列导出", n)
+        say(all(lab in S.groups for lab in labs) and all(S.groups[lab].e_shift == 0.0 for lab in labs),
+            f"多列导出读出 {sum(lab in S.groups for lab in labs)} 条谱：{[lab for lab in labs if lab in S.groups]}")
+    finally:
+        for lab in labs:
+            S.groups.pop(lab, None)
+        f = paths.ROOT / rel
+        if f.exists():
+            f.unlink()
+        S.emit("groups")
+        P["load"].clear_notice()
+        P["load"].refresh()
