@@ -237,6 +237,7 @@ Every module under `src/xafsmith/` (package `__init__.py` / `__main__.py` and th
 | `_feffit_restrained.py` | `feffit` driver with soft restraints (adapted from Larch) |
 | `fitcheck.py` | fit quality checks shared by Quick and Detailed fit |
 | `quickfit.py` | Quick fit: first shell only, with a plain-language verdict |
+| `pathpreview.py` | Path preview: χ(k) / χ(R) of chosen FEFF paths with nominal parameters, FT settings from the reference sample |
 | `quickfit_report.py` | Quick fit report bundle (figures, tables, verdict, methods, HTML) |
 | `s02_source.py` | S0² candidates from standard fits |
 | `msbind.py` | ΔR / σ² binding suggestions for multiple-scattering paths |
