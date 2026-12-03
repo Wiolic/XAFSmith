@@ -4,6 +4,49 @@
 [语义化版本](https://semver.org/lang/zh-CN/)。
 All notable changes are recorded here (format: Keep a Changelog; versioning: SemVer).
 
+## [未发布 / Unreleased]
+
+修复安装包导不出 SVG / PDF 与 Origin 工程的问题；多种格式一起导出时一种失败不再中断；能读入没有列名的两列数据与 Athena 多列导出；图片导出加小波变换图（可直接导出 Origin 等高线图）；FEFF 页可预览单条路径。拟合、LCF、QC、校准的数值不变；已能识别的文件读出结果逐位不变。
+Fixes the installer failing to export SVG / PDF and Origin projects; exporting several formats no longer stops at the first failure; headerless two-column data and Athena multicolumn exports can be read; Figure export gains wavelet figures (with direct export to Origin contour graphs); the FEFF page previews individual paths. Numbers of fits, LCF, QC and calibration are unchanged, and files that were recognised before read back bit for bit identically.
+
+### 新增 / Added
+- **小波变换论文图**：“图片导出”新图种“小波变换”：1 或 2 个样品（2 个时左右并排，可共用色标以比较绝对强度）；母小波、k 权重、η、σ、显示 Rmax 与小波页相同，初值取小波页的设置；配色 viridis（默认）、plasma、inferno、magma、cividis、jet、hot、灰度，均可反转（配色只在图片导出页设置，小波页不变）；可用白色“+”标出各 R 区间的极大值。强度矩阵与小波页同一函数计算，同参数时结果相同。命令行 `xafsmith figure --kind wavelet --samples A [B] [--cmap …] [--reverse] [--shared] [--maxima]`。
+  **Wavelet figures for publication**: a new “Wavelet” type in Figure export: 1 or 2 samples (side by side, optionally on a shared colour scale to compare absolute intensity); mother wavelet, k-weight, η, σ and display Rmax as on the Wavelet page, starting from that page's settings; colour maps viridis (default), plasma, inferno, magma, cividis, jet, hot and grayscale, each reversible (set only on the Figure export page; the Wavelet page is unchanged); optional white “+” marks at the maximum in each R window. The intensity matrix comes from the same function as the Wavelet page, so equal settings give equal results. Command line: `xafsmith figure --kind wavelet --samples A [B] [--cmap …] [--reverse] [--shared] [--maxima]`.
+- **小波图直接导出 Origin**：每个样品一个矩阵表与一张等高线填色图（同一个 .opju 里两张独立的图），级数与每一级的颜色取自预览图本身（与 PNG 一致，不依赖 Origin 自带调色板），共用色标时两张图的 Z 范围相同；图层尺寸、字体与其他 Origin 图一致。`xafsmith figure` 加 `--origin`（所有图种）。
+  **Wavelet figures export straight to Origin**: one matrix sheet and one filled-contour graph per sample (two independent graphs in the same .opju); the levels and the colour of each level are taken from the preview itself (matching the PNG, independent of Origin's own palettes), and a shared colour scale gives both graphs the same Z range; layer size and fonts match the other Origin graphs. `xafsmith figure` gains `--origin` (all figure types).
+- **FEFF 路径预览**：FEFF 页“已有计算”的路径表中单击一条路径，画出它的 |χ(R)|（可切换 Re χ(R)、k^w·χ(k)），R_eff 处画竖虚线；Ctrl / Shift 多选时叠加并画总和。名义参数 S0² = 1、N = 简并度、ΔE0 = ΔR = 0，σ² 默认 0.003 Å² 可改；FT 设置取自所选参照样品（默认项目里吸收原子与边都相同的第一个样品，可选“无”用 k 3–12 Å⁻¹、k²、Hanning、dk 1），可叠加该样品的实验 |χ(R)|；可导出数据。命令行 `xafsmith feff-paths <目录> [--plot 1,3]`。新模块 `pathpreview`，单条与多条路径的 χ(k) 与 larch `ff2chi` 逐位相同。
+  **FEFF path preview**: click a path in the FEFF page's “Existing calculations” table to plot its |χ(R)| (or Re χ(R), k^w·χ(k)) with a dashed line at R_eff; Ctrl / Shift selects several, overlaid with their sum. Nominal parameters S0² = 1, N = degeneracy, ΔE0 = ΔR = 0 and an editable σ² of 0.003 Å²; the FT settings come from the chosen reference sample (by default the first sample in the project with the same absorber and edge; “None” uses k 3–12 Å⁻¹, k², Hanning, dk 1), whose measured |χ(R)| can be overlaid; the data can be exported. Command line: `xafsmith feff-paths <folder> [--plot 1,3]`. New module `pathpreview`; χ(k) of one or several paths is bit-identical to larch `ff2chi`.
+- **没有列名的两列数据可以读入**：按第 1 列能量、第 2 列 μ(E) 读入（能量中位数 < 100 当作 keV），只在能量单调、跨度 ≤ 3000 eV 且能按边位置猜到元素与吸收边时接受；列映射、元素、吸收边都标为“猜测”并提示核对。没有列名且三列及以上的文件不猜：报“文件没有列名，请在列映射向导里指定各列”，载入页对第一个这样的文件自动打开列映射向导。有列名的通用列文本现在也能自动识别（不必先选格式）。
+  **Headerless two-column data can be read**: column 1 is energy and column 2 μ(E) (a median below 100 is taken as keV), accepted only if the energy is monotonic, spans ≤ 3000 eV and an element and edge can be guessed from it; the column mapping, element and edge are marked as guessed with a request to check them. Files without column names and three or more columns are not guessed: the message is “The file has no column names; map the columns in the column wizard” and the Load page opens the wizard for the first such file. Column text with recognisable names is now auto-detected too (no need to pick a format first).
+- **Athena 多列导出可以读入**：文件头 `Demeter.output_filetype` 为多列 μ(E) / norm(E) 时，一个文件读成多条谱（每列一条，组名为列名），载入页与 `xafsmith init` 按 .prj 的方式处理；norm(E) 提示会被重新归一化。其他多列类型（如 χ(R)）明确报“不是 μ(E)”。
+  **Athena multicolumn exports can be read**: when `Demeter.output_filetype` in the header is multicolumn μ(E) / norm(E), one file becomes several spectra (one per column, named after the column), handled like .prj by the Load page and `xafsmith init`; norm(E) comes with a note that it is normalized again. Other multicolumn types (such as χ(R)) are refused as “not μ(E)”.
+- **文本读入更宽容**：分隔符加分号；以 `#`、`!`、`;`、`%`、`*` 开头的行当注释；Fortran 指数 `1.0D-03`；编码自动判断 UTF-8（含 BOM）、UTF-16、GBK。
+  **More tolerant text reading**: semicolons as separators; lines starting with `#`, `!`, `;`, `%` or `*` are comments; Fortran exponents such as `1.0D-03`; UTF-8 (with BOM), UTF-16 and GBK are detected.
+- **选错文件时说清楚**：FEFF 路径文件（`feffNNNN.dat`）与 XAFSmith 处理结果（`.chik` / `.chir`）读入时直接说明“不是实验谱”。
+  **Clear messages for the wrong file**: FEFF path files (`feffNNNN.dat`) and XAFSmith results (`.chik` / `.chir`) are reported as “not a spectrum”.
+- **本机自检** `xafsmith selfcheck [--require-origin]`：逐个写出 PNG、TIFF、SVG、PDF、EPS，并检查 originpro 能否导入；有失败时退出码 1。诊断包里附 `selfcheck.json`。
+  **Self-check** `xafsmith selfcheck [--require-origin]`: writes PNG, TIFF, SVG, PDF and EPS once each and checks that originpro imports; exit code 1 on any failure. The diagnostics zip carries `selfcheck.json`.
+
+### 修复 / Fixed
+- **安装包导出 SVG / PDF / EPS 报错**（`No module named 'matplotlib.backends.backend_svg'`，图片导出与小波页“导出数据与图”）：打包时漏了 matplotlib 的矢量后端，现已全部打进安装包；构建时自检逐个格式导出一次，缺后端则构建失败。
+  **The installer could not export SVG / PDF / EPS** (`No module named 'matplotlib.backends.backend_svg'` in Figure export and in the Wavelet page's “Export data and figure”): matplotlib's vector backends were missing from the package and are now bundled; the build exports every format once and fails if a backend is missing.
+- **安装包导不出 Origin 工程**：originpro 与 OriginExt 没有打进安装包，装了 Origin 的电脑也只能得到数据与脚本；现已打包。自动模式下建工程失败（例如 Origin 启动不了）时改为写出数据与 `build_origin.py`，并在提示里给出原因。
+  **The installer could not write Origin projects**: originpro and OriginExt were not bundled, so even computers with Origin only got data and a script; they are bundled now. In automatic mode a failure to build the project (for example when Origin cannot start) falls back to data + `build_origin.py` and the notice gives the reason.
+- **多种格式一起导出时，一种失败不再中断**：其余格式照存，提示列出哪种格式失败与原因（图片导出、小波页、报告、拟合与 LCF 图、快速拟合汇报包）；全部格式都失败才报错。命令行 `xafsmith figure` 把失败的格式打印到 stderr，退出码 1。
+  **One failing format no longer stops a multi-format export**: the other formats are saved and a notice lists which failed and why (Figure export, Wavelet page, reports, fit and LCF figures, the quick-fit report package); only when every format fails is it an error. `xafsmith figure` prints the failed formats to stderr and exits with code 1.
+- **趋势图的 Origin 工程**（在 Origin 10.4 中核对）：符号原为空心，现为与线同色的实心；图例原为 Origin 自动生成的“line n”或与曲线错位，现与 PNG 一致；共用 x 轴的面板在 Origin 里各自是独立图，原来只有最下一张有 x 轴标题，现每张都有。
+  **Trend figures as Origin projects** (checked in Origin 10.4): symbols were hollow and are now filled in the line colour; legends showed Origin's automatic “line n” or were offset from their curves and now match the PNG; panels that share the x axis are separate graphs in Origin and previously only the bottom one had an x-axis title, now each has one.
+
+### 开发者 / For developers
+- `pubfig.save` 返回 `SaveResult`（文件列表，`failed` 为失败的格式与原因，`failed_text()` 给提示文字）；全部失败抛 `errors.ExportError`。`readers.base.NoColumnNamesError`（`ReadError` 子类）表示需要用户给列映射。
+  `pubfig.save` returns `SaveResult` (the file list, with `failed` holding failed formats and reasons and `failed_text()` the notice text); `errors.ExportError` is raised only when every format fails. `readers.base.NoColumnNamesError` (a `ReadError`) means the user must map the columns.
+- 新模块 `selfcheck`、`pathpreview`；`defaults` 加 `WAVELET`、`WAVELET_CMAPS`、`PATH_PREVIEW`、`PATH_PREVIEW_FT`（小波页缺省值改读 `WAVELET`，数值不变）；`pubfig.wavelet_fig`（旧 `wavelet()` 为其单图 viridis 版本，输出不变）。
+  New modules `selfcheck` and `pathpreview`; `defaults` gains `WAVELET`, `WAVELET_CMAPS`, `PATH_PREVIEW` and `PATH_PREVIEW_FT` (the Wavelet page reads its defaults from `WAVELET`, values unchanged); `pubfig.wavelet_fig` (the old `wavelet()` is its single-panel viridis case, output unchanged).
+- 打包：`packaging/xafsmith.spec` 加 matplotlib svg / pdf / ps 后端与 originpro / OriginExt；`build.ps1` 安装 origin 可选依赖，冒烟测试运行 `selfcheck --require-origin` 并导出全部五种格式；`ACCEPTANCE.md` 第 6 节为导出检查。
+  Packaging: `packaging/xafsmith.spec` adds matplotlib's svg / pdf / ps backends and originpro / OriginExt; `build.ps1` installs the origin extra and its smoke test runs `selfcheck --require-origin` and exports all five formats; `ACCEPTANCE.md` section 6 covers export checks.
+- `GLOSSARY.md` 加“路径预览”“参照样品”。
+  `GLOSSARY.md` adds “path preview” and “reference sample”.
+
 ## [1.4.3] — 2026-11-27
 
 工程改进，另修复 Origin 导出覆盖的问题，XANES 价态标定可用白线峰高与峰面积。拟合、LCF、QC、校准的数值不变。
