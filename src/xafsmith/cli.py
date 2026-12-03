@@ -18,6 +18,7 @@
 结构与拟合：
   xafsmith structures [--export]         列出 structures/ 中的结构（--export 导出内置结构为 CIF）
   xafsmith feff --structure Ta2O5.cif --absorber Ta --edge L3     （或 --builtin KTaO3；--code feff8 用自洽势）→ output/feff/
+  xafsmith feff-paths <FEFF目录> [--plot 1,3 --sigma2 0.003 --reference 样品|none --view mag|re|k]   列出 FEFF 路径；--plot 画所选路径及其和的 χ(R) / χ(k) → output/feff_preview/
   xafsmith fit <模型名或路径>             EXAFS 拟合（models/ 中查找）→ output/fits/、output/figs/
   xafsmith ftest <小模型> <大模型>        嵌套模型 F 检验
   xafsmith compare M1 M2 [M3 …] [--out 文件.csv]   多模型比较表（R、χ²_ν、变量数、相邻模型 F 检验）→ output/fits/model_compare.csv
@@ -335,6 +336,70 @@ def cmd_feff(a):
 
 def _last_kw(kw):
     return kw[-1] if isinstance(kw, list) else kw
+
+
+def _parse_path_numbers(text):
+    """"1,3" / "2-4" / "1,3-5" → [1, 3, 4, 5]"""
+    out = []
+    for part in str(text).replace(" ", "").split(","):
+        if not part:
+            continue
+        lo, sep, hi = part.partition("-")
+        try:
+            rng = range(int(lo), int(hi) + 1) if sep else [int(lo)]
+        except ValueError:
+            raise SystemExit(f"--plot 要路径编号，如 1,3 或 2-4：{text!r} / --plot needs path numbers like 1,3 or 2-4") from None
+        out += [n for n in rng if n not in out]
+    return out
+
+
+def cmd_feff_paths(a):
+    """H7：列出 FEFF 路径；--plot 时画所选路径（及其和）的 χ(R) / χ(k)，写 csv 与 PNG（计算全在 pathpreview）。"""
+    from . import feff_wrap, paths, pathpreview as pp, pipeline as pl, quickfit
+    try:
+        dd = quickfit.resolve_feff_dir(a.feff_dir)
+    except quickfit.QuickFitError as ex:
+        raise SystemExit(str(ex)) from None
+    if a.plot is None:
+        print(f"# {dd}")
+        print(feff_wrap.list_paths(dd).drop(columns=["file"]).to_string(index=False))
+        return
+    nums = _parse_path_numbers(a.plot)
+    if not nums:
+        raise SystemExit("--plot 没有路径编号 / --plot has no path numbers")
+    ref, notes = None, []
+    if a.reference is None:
+        ab, edge = pp.feff_absorber_edge(dd)
+        try:
+            meta = pl.load_meta()
+            ref = pp.default_reference(ab, edge, meta) if (ab and edge) else None
+        except Exception as ex:      # noqa: BLE001  没有 meta：用默认 FT
+            notes.append(f"读不到 meta.csv，用默认 FT：{type(ex).__name__}: {ex} / meta.csv unavailable, using the default FT")
+    elif a.reference.lower() != "none":
+        ref = a.reference
+    try:
+        pv = pp.preview(dd, nums, ss2=a.sigma2, reference=ref)
+    except ValueError as ex:
+        raise SystemExit(str(ex)) from None
+    pv.notes = notes + pv.notes
+    out = paths.ROOT / "output" / "feff_preview"
+    files = pp.write_exports(pv, dd, out)
+    from matplotlib.figure import Figure
+    fig = Figure(figsize=(7.5, 4.6), layout="constrained")
+    ax = fig.subplots()
+    pp.draw_preview(ax, pv, a.view)
+    n = len(pv.labels)
+    ax.legend(fontsize=8 if n > 4 else 9, loc="best")
+    png = files[0].with_name(files[0].name[:-len("_k.csv")] + f"_{a.view}.png")
+    fig.savefig(png, dpi=200)
+    files.append(png)
+    print("已写出 / written:")
+    for f in files:
+        print(f"  {f}")
+    print(f"FT 来源 / FT source: {pp.ft_source_text(pv)} / {pp.ft_source_text(pv, False)}")
+    print(pp.info_text(pv, zh=False))
+    for note in pv.notes:
+        print(f"注 / note: {note}")
 
 
 def cmd_fit(a):
@@ -943,6 +1008,13 @@ def build_parser():
     p.add_argument("--scf", type=float, default=4.5, help="FEFF8 自洽团簇半径 (Å)")
     p.add_argument("--exchange", type=int, default=0, help="FEFF8 交换势：0 Hedin-Lundqvist，2 Dirac-Hara，5 部分非局域")
     p.set_defaults(f=cmd_feff)
+    p = sp.add_parser("feff-paths", help="列出 FEFF 路径；--plot 画所选路径及其和的 χ(R) / χ(k)（名义参数，不是拟合）")
+    p.add_argument("feff_dir", help="FEFF 文件夹（含 feffNNNN.dat，或其下唯一的位点文件夹；可相对项目根）")
+    p.add_argument("--plot", help="路径编号，如 1,3 或 2-4：写 output/feff_preview/ 的 csv 与 png；不给则只打印路径表")
+    p.add_argument("--sigma2", type=float, default=None, help="σ²（Å²），默认 0.003")
+    p.add_argument("--reference", default=None, help="参照样品（借用其 FT 设置并叠加其 |χ(R)|）；none = 不用；默认取 meta.csv 里同吸收边的第一个样品")
+    p.add_argument("--view", choices=["mag", "re", "k"], default="mag", help="PNG 的视图：|χ(R)|（默认）、Re χ(R)、k^w·χ(k)")
+    p.set_defaults(f=cmd_feff_paths)
     p = sp.add_parser("fit", help="EXAFS 拟合"); p.add_argument("model")
     p.add_argument("--nosave", action="store_true", help="只打印，不写文件")
     p.set_defaults(f=cmd_fit)
