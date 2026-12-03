@@ -30,7 +30,7 @@
   xafsmith diagnose <模型名>              拟合诊断：残差/噪声、毛刺定位、分段失配与建议
 
 导出：
-  xafsmith figure --kind chir --samples A B [--size double --kweight 2]   期刊图（xanes/deriv/chik/chir/fit）→ output/figs/journal/
+  xafsmith figure --kind chir --samples A B [--size double --kweight 2]   期刊图（xanes/deriv/chik/chir/fit/wavelet）→ output/figs/journal/
   xafsmith summary                       一键汇总报告（Excel + HTML）→ output/reports/
   xafsmith si [--fits "样品|模型" ...] [--lang en]   SI 用拟合方法文本 + 参数表 → output/reports/
 
@@ -736,11 +736,48 @@ def cmd_summary(a):
 SIZE_ALIAS = {"single": "单栏 85 mm", "1.5": "1.5 栏 120 mm", "double": "双栏 178 mm", "slide": "汇报 16:9"}
 
 
+def _figure_wavelet(a, size):
+    """--kind wavelet：1–2 个样品的小波图（矩阵来自 wavelet.compute，与小波页同一函数；kmax 取样品处理设置）"""
+    from . import defaults, pipeline as pl, pubfig as pf, wavelet as xwav
+    D = defaults.WAVELET
+    if len(a.samples) > 2:
+        sys.exit("--kind wavelet 最多 2 个样品 / at most 2 samples")
+    if a.cmap not in defaults.WAVELET_CMAPS:
+        sys.exit(f"--cmap 可选：{', '.join(defaults.WAVELET_CMAPS)} / choose one of these")
+    kind = (a.wavelet or D["kind"]).capitalize()
+    if kind not in ("Morlet", "Cauchy"):
+        sys.exit("--wavelet 可选 morlet / cauchy")
+    kw = D["kweight"] if a.kweight is None else a.kweight
+    rmax = D["rmax"] if a.rmax is None else a.rmax
+    eta = D["eta"] if a.eta is None else a.eta
+    sigma = D["sigma"] if a.sigma is None else a.sigma
+    try:
+        wins = pf.parse_windows(a.windows if a.windows is not None else D["windows"])
+    except ValueError as ex:
+        sys.exit(str(ex))
+    cfg = pl.load_config()
+    items, pts = [], []
+    for s in a.samples:
+        g = pl.build_sample(s, cfg)[0]
+        if not hasattr(g, "chi"):
+            sys.exit(f"样品 {s} 没有 χ(k)（没有可用边或 EXAFS 区）/ sample {s} has no χ(k)")
+        kmax = pl.edge_cfg(cfg, g.edge_key, s)["ft"]["kmax"]
+        kk, rr, Wt = xwav.compute(g.k, g.chi, kind=kind, kweight=kw, rmax=rmax, eta=eta, sigma=sigma, kmax=kmax)
+        items.append(dict(k=kk, r=rr, W=Wt, label=s))
+        pts.append(pf.wavelet_maxima(kk, rr, Wt, wins) if a.maxima else [])
+    return pf.wavelet_fig(items, size=size, rmax=rmax, kweight=kw, cmap=a.cmap, reverse=a.reverse, shared=a.shared,
+                          maxima=pts if a.maxima else None, kind=kind, eta=eta, sigma=sigma)
+
+
 def cmd_figure(a):
     import datetime
     import re as _re
     from . import paths, pipeline as pl, pubfig as pf, fit_exafs as fx, services as sv
-    size = SIZE_ALIAS.get(a.size, a.size)
+    size = SIZE_ALIAS.get(a.size, a.size) if a.size else None      # 缺省：wavelet 按谱数选，其余单栏
+    if a.kind != "wavelet":
+        size = size or SIZE_ALIAS["single"]
+        a.kweight = 2 if a.kweight is None else a.kweight
+        a.rmax = 6.0 if a.rmax is None else a.rmax
     if a.kind == "fit":
         if not a.model:
             sys.exit("--kind fit 需要 --model <模型名>")
@@ -762,13 +799,16 @@ def cmd_figure(a):
     else:
         if not a.samples:
             sys.exit("需要 --samples 样品1 样品2 …")
-        gs = [pl.build_sample(s)[0] for s in a.samples]
-        if a.kind in ("xanes", "deriv"):
-            fig, cap = pf.xanes(gs, size, (a.emin, a.emax), a.offset, deriv=a.kind == "deriv")
-        elif a.kind == "chik":
-            fig, cap = pf.chik(gs, size, a.kweight, a.offset)
+        if a.kind == "wavelet":
+            fig, cap = _figure_wavelet(a, size)
         else:
-            fig, cap = pf.chir(gs, size, a.kweight, a.rmax, a.offset, a.re)
+            gs = [pl.build_sample(s)[0] for s in a.samples]
+            if a.kind in ("xanes", "deriv"):
+                fig, cap = pf.xanes(gs, size, (a.emin, a.emax), a.offset, deriv=a.kind == "deriv")
+            elif a.kind == "chik":
+                fig, cap = pf.chik(gs, size, a.kweight, a.offset)
+            else:
+                fig, cap = pf.chir(gs, size, a.kweight, a.rmax, a.offset, a.re)
     name = a.name or f"{a.kind}_{datetime.datetime.now():%Y%m%d_%H%M%S}"
     files = pf.save(fig, cap, paths.PUBFIGS / _re.sub(r"[^\w.-]+", "_", name), a.formats)
     print("图注 / caption:", cap)
@@ -953,14 +993,22 @@ def build_parser():
     p = sp.add_parser("summary", help="一键汇总报告（Excel + HTML）"); p.add_argument("--title")
     p.set_defaults(f=cmd_summary)
     p = sp.add_parser("figure", help="期刊出图 → output/figs/journal/")
-    p.add_argument("--kind", required=True, choices=["xanes", "deriv", "chik", "chir", "fit"])
+    p.add_argument("--kind", required=True, choices=["xanes", "deriv", "chik", "chir", "fit", "wavelet"])
     p.add_argument("--samples", nargs="+"); p.add_argument("--model", help="--kind fit 时的模型名")
     p.add_argument("--dataset", help="--kind fit 且为多数据集模型时：数据集 id")
-    p.add_argument("--size", default="single", help="single / 1.5 / double / slide")
-    p.add_argument("--kweight", type=int, default=2); p.add_argument("--rmax", type=float, default=6.0)
+    p.add_argument("--size", default=None, help="single / 1.5 / double / slide（wavelet 缺省：1 个样品 single，2 个 double）")
+    p.add_argument("--kweight", type=int, default=None, help="缺省 2"); p.add_argument("--rmax", type=float, default=None,
+                   help="缺省 6（wavelet：5）")
     p.add_argument("--emin", type=float, default=-20); p.add_argument("--emax", type=float, default=60)
     p.add_argument("--offset", type=float, default=0.0); p.add_argument("--re", action="store_true", help="chir 同时画 Re")
     p.add_argument("--formats", nargs="+", default=["tiff", "png", "svg"]); p.add_argument("--name")
+    p.add_argument("--wavelet", choices=["morlet", "cauchy"], help="wavelet：母小波（缺省 morlet）")
+    p.add_argument("--eta", type=float, help="wavelet：Morlet η（缺省 10）"); p.add_argument("--sigma", type=float, help="wavelet：Morlet σ（缺省 1）")
+    p.add_argument("--cmap", default="viridis", help="wavelet 配色：viridis plasma inferno magma cividis jet hot gray")
+    p.add_argument("--reverse", action="store_true", help="wavelet：配色取反")
+    p.add_argument("--shared", action="store_true", help="wavelet：两图共用色标")
+    p.add_argument("--maxima", action="store_true", help="wavelet：标出各 R 区间的极大值（+）")
+    p.add_argument("--windows", help='wavelet：R 区间，如 "1-2;2-3.6"（缺省 1.0-2.0; 2.0-3.6）')
     p.set_defaults(f=cmd_figure)
     p = sp.add_parser("si", help="SI 用 EXAFS 拟合方法文本 + 参数表（来自已保存的拟合）")
     p.add_argument("--fits", nargs="+", help="“样品|模型”，默认全部；--list 列出可选项")
