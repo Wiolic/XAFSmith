@@ -3,6 +3,7 @@
 pipeline 与图形界面统一只调用 read_scan（见 docs/dev/io_readers.md）。
 """
 import importlib.metadata
+import re
 from pathlib import Path
 
 from xafsmith import logs
@@ -97,11 +98,36 @@ def resolve_format(fmt, templates=None, columns=None, mode=None):
     return fmt, columns, mode
 
 
+_FEFF_PATH = re.compile(r"^\s*Path\s+\d+\s+icalc\s+\d+", re.M)
+
+
+def not_spectrum(path, head):
+    """认得出的“不是实验谱”的文件 → (中文, English)，否则 None。只看文件头：
+    FEFF 路径文件（feff0001.dat；FEFF6L 与 FEFF8L 的头部都有 “Path n icalc m”、“nleg, deg, reff” 与 “real[2*phc]” 三行）；
+    XAFSmith 自己的 .chik / .chir 输出（首行以 “# k ” / “# R” 开头）。"""
+    if _FEFF_PATH.search(head) and "nleg, deg, reff" in head and "real[2*phc]" in head:
+        return ("这是 FEFF 散射路径文件，不是实验谱：在 FEFF / 拟合页使用",
+                "This is a FEFF scattering-path file, not a spectrum; use it on the FEFF / Fit pages")
+    first = head.lstrip("﻿").splitlines()[0] if head.strip() else ""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".chik" and first.startswith("# k "):
+        return ("这是 XAFSmith 的处理结果（χ(k)），不是原始谱", "This is an XAFSmith result file (χ(k)), not a raw spectrum")
+    if suffix == ".chir" and first.startswith("# R"):
+        return ("这是 XAFSmith 的处理结果（χ(R)），不是原始谱", "This is an XAFSmith result file (χ(R)), not a raw spectrum")
+    return None
+
+
 def read_file(path, fmt=None, mode=None, columns=None, group=None, templates=None):
-    """读入一个文件，返回 Group 列表（.prj 可含多组）。fmt 为空时自动识别。"""
+    """读入一个文件，返回 Group 列表（.prj 与 Athena 多列导出可含多组）。fmt 为空时自动识别。"""
     path = Path(path)
     fmt, columns, mode = resolve_format(fmt or None, templates, columns, mode)
     if not fmt:
+        try:
+            msg = not_spectrum(path, _head(path))
+        except OSError:
+            msg = None
+        if msg:
+            raise ReadError(*msg)
         fmt, score = detect_format(path)
         if not fmt:
             raise ReadError(f"{path.name}：无法识别文件格式（置信度 {score}）。可在“格式”中指定，或保存列映射模板",
