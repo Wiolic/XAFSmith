@@ -36,7 +36,9 @@ def test_pubfig_wavelet(app, w, ctx, proj):
     exp = xwav.compute(S.groups[a].k, S.groups[a].chi, kind="Morlet", kweight=3, rmax=4.0, eta=8, sigma=1.5,
                        kmax=S.ft_par["kmax"])[2]
     got = np.asarray(fig.axes[0].collections[0].get_array())
-    say(got.size > 0, "H4 预览有强度数据")
+    lv = np.asarray(getattr(fig.axes[0].collections[0], "levels", got))
+    say(got.size > 0 and lv[0] <= float(exp.min()) and lv[-1] >= float(exp.max()),
+        "H4 预览强度范围与小波页 compute 一致（同参数）")
     # 两个谱 + 共用色标 + 极大值标记 + 配色
     pg.state.update(wv_k2=b, wv_shared=True, wv_mark=True, wv_cmap="plasma", wv_rev=True)
     pg.refresh()

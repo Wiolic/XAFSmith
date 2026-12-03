@@ -355,6 +355,9 @@ def wavelet_fig(items, size=None, rmax=6.0, kweight=2, cmap="viridis", reverse=F
                     path_effects=[pe.withStroke(linewidth=0.3 * s["font"], foreground="black")], zorder=5)
     if share:
         cb = fig.colorbar(last, ax=list(axs))
+        from matplotlib.ticker import MaxNLocator
+        cb.locator = MaxNLocator(nbins=5)          # 显式 levels 时刻度会落在 1.170、1.024 这类边界上：改为整齐刻度
+        cb.update_ticks()
         cb.ax.tick_params(direction="out")
     labels = " and ".join(str(d.get("label", "")) for d in items if d.get("label"))
     cap = f"Wavelet transform (k$^{kweight}$-weighted" + (f", {kind} mother wavelet" if kind else "")
