@@ -780,13 +780,14 @@ class QuickFitPage(Page):
                 T(f"models/{base}.json 已存在，覆盖吗？（拟合记录会追加一行）", f"models/{base}.json exists. Overwrite it? (a row is appended to the fit records)")):
             return
         try:
-            services.save_fit(fit, "GUI quickfit")
+            sr = services.save_fit(fit, "GUI quickfit")
         except Exception as ex:      # noqa: BLE001
             logs.log.warning("快速拟合：保存失败", exc_info=True)
             W.toast(self, T(f"保存失败：{ex}", f"Save failed: {ex}"), "err")
             return
         extra = T("（含趋势 CSV）", " (with the trend CSV)") if fit["summ"].get("multi") else ""
-        W.toast(self, T(f"已保存模型 {base} 与拟合记录{extra}", f"Saved model {base} and the fit records{extra}"))
+        W.toast(self, T(f"已保存模型 {base} 与拟合记录{extra}", f"Saved model {base} and the fit records{extra}")
+                + ((" | " + sr.failed_text(W.LANG["v"])) if sr.failed else ""), "warn" if sr.failed else "ok")
 
     def _export_report(self):
         """导出汇报包（后台写文件；结果对象只读）"""
@@ -796,15 +797,19 @@ class QuickFitPage(Page):
         res, table, lang = self._res["res"], self._res.get("table"), W.LANG["v"]
         out = qr.default_dir(res)
         pg = self
+        failed = []
 
         def done(page):
             W._clear_layout(pg._rep_box.layout())
             n = qr.count_issues(res)
             pg._rep_box.layout().addWidget(Banner("warn" if n else "ok", T(f"已导出汇报包：{paths.rel(page.parent)}", f"Report package written: {paths.rel(page.parent)}")
                                                   + (T(f"（本次拟合有 {n} 项需注意，报告顶部已标明）", f" ({n} issue(s) in this fit; marked at the top of the report)") if n else "")))
+            if failed:        # H2：单张图存不了不中断报告，写明哪张失败与原因
+                from xafsmith.errors import failed_text
+                pg._rep_box.layout().addWidget(Banner("warn", failed_text(failed, W.LANG["v"], ("图", "figures"))))
             pg._rep_box.layout().addWidget(W.hbox(W.button(T("打开文件夹", "Open folder"), slot=lambda: W.open_folder(page.parent)), None))
             W.toast(pg, T("汇报包已导出", "Report package exported"))
-        W.run_task(self, lambda: qr.write(res, out, lang=lang, table=table), done, T("导出汇报包…", "Exporting the report package…"), self._b_rep)
+        W.run_task(self, lambda: qr.write(res, out, lang=lang, table=table, failures=failed), done, T("导出汇报包…", "Exporting the report package…"), self._b_rep)
 
     def _fit_index(self):
         fit = self._res["res"].fit

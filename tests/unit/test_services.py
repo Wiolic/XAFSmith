@@ -284,3 +284,17 @@ def test_save_xanes_numeric_sample_names(proj):
     services.save_xanes(pd.DataFrame([dict(sample="50", E0_deriv=1.5)]), wl_window=30.0, tool="xafsmith xanes")
     df = pd.read_csv(paths.XANES_CSV, encoding="utf-8-sig", dtype={"sample": str})
     assert list(df["sample"]) == ["100", "50"] and list(df["E0_deriv"]) == [2.0, 1.5]
+
+
+def test_save_fit_figure_failure_is_listed_not_raised(proj, monkeypatch):
+    """H2：拟合图存不了不中断保存；失败记在 SaveResult.failed，其余文件照写"""
+    from matplotlib.figure import Figure
+    from xafsmith import services
+    orig = Figure.savefig
+    monkeypatch.setattr(Figure, "savefig", lambda self, f, *a, **k: (_ for _ in ()).throw(OSError("no space"))
+                        if str(f).endswith("_fit.png") else orig(self, f, *a, **k))
+    fit = services.run_model(services.load_model("cu_one"))
+    res = services.save_fit(fit, "GUI fit")
+    assert res.failed == [("cu_one_fit.png", "OSError: no space")] and "cu_one_fit.png" in res.failed_text("zh")
+    assert (proj / "models" / "cu_one.json") in res.files and not any(f.suffix == ".png" for f in res.files)
+    assert (proj / "output" / "fits" / "cu_one.params.json").is_file()

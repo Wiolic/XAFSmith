@@ -124,7 +124,12 @@ def plot_lcf(r, out=None):
 def _save(fig, out):
     fig.tight_layout(rect=(0, 0.05, 1, 0.97))
     if out:
-        fig.savefig(out, dpi=DPI)
+        try:
+            fig.savefig(out, dpi=DPI)
+        except Exception as exc:      # noqa: BLE001  H2：单张图存不了不中断整批；原因记在 fig.save_error，由调用者汇总
+            from . import logs
+            logs.log.warning("report：%s 未保存", getattr(out, "name", str(out)), exc_info=True)
+            fig.save_error = f"{type(exc).__name__}: {exc}"
     return fig
 
 

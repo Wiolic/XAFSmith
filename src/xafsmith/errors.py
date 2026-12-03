@@ -38,6 +38,15 @@ class ExportError(XafsmithError, RuntimeError):
     """导出时全部格式都失败（部分失败不抛，见 pubfig.SaveResult.failed）。"""
 
 
+def failed_text(failed, lang="zh", what=None):
+    """“以下格式未保存：svg（原因）…”；failed 为 [(名称, "类型名: 消息")]，空则返回空串；what 缺省为“格式 / formats”"""
+    if not failed:
+        return ""
+    body = "; ".join(f"{n}（{why}）" if lang == "zh" else f"{n} ({why})" for n, why in failed)
+    zh, en = what or ("格式", "formats")
+    return (f"以下{zh}未保存：" if lang == "zh" else f"These {en} were not saved: ") + body
+
+
 # “未预料的错误”里显示的类名：新类显示为它所替换的内置类名，使换类前后的提示逐字相同（对象形式与后台任务带回的文字形式都走这里）
 _SHOWN = {"XafsmithError": "Exception", "ConfigError": "ValueError", "DataError": "ValueError",
           "ModelError": "ValueError", "FeffError": "RuntimeError", "ExportError": "RuntimeError"}

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QFileDialog, QListWidget, QListWidgetItem
 
 from xafsmith import paths
 from xafsmith.common import atomic_path
+from xafsmith.errors import failed_text
 from .. import widgets as W
 from ..state import err_lines, is_project, load_cfg, recent_projects, save_cfg
 from ..theme import C, icon
@@ -334,7 +335,9 @@ class BatchPage(Page):
 
         def proc_done(r):
             df, _ = r
-            show([W.label(T(f"→ {paths.rel(paths.PROC)}/、{paths.rel(paths.FIGS)}/；之后在“载入谱”中按样品载入查看",
+            ff = df.attrs.get("figure_failures")
+            warn = [Banner("warn", failed_text(ff, W.LANG["v"], ("图", "figures")))] if ff else []      # H2：单张图存不了不中断
+            show(warn + [W.label(T(f"→ {paths.rel(paths.PROC)}/、{paths.rel(paths.FIGS)}/；之后在“载入谱”中按样品载入查看",
                             f"→ {paths.rel(paths.PROC)}/, {paths.rel(paths.FIGS)}/; then load samples under “Load spectra”"),
                           "faint"), W.Table(df, max_height=520)])
         b1.clicked.connect(lambda: W.run_task(self, lambda progress: pl.run_qc(progress=progress), qc_done, T("质量检查中…", "Checking…"), b1,

@@ -34,7 +34,7 @@ def test_svg_failure_keeps_other_formats(tmp_path, monkeypatch):
     assert not (tmp_path / "f.svg").exists()
     assert [p.name for p in r] == ["f.tiff", "f.png", "f.txt"]
     assert len(r.failed) == 1 and r.failed[0][0] == "svg" and "ModuleNotFoundError" in r.failed[0][1]
-    assert "svg" in r.failed_text("zh") and "backend_svg" in r.failed_text("zh") and "Not saved" in r.failed_text("en")
+    assert "svg" in r.failed_text("zh") and "backend_svg" in r.failed_text("zh") and "were not saved" in r.failed_text("en")
 
 
 def test_no_failure_has_empty_failed(tmp_path):

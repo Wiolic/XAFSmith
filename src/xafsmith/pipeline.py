@@ -438,6 +438,11 @@ def process_all(cfg: dict | None = None, meta: pd.DataFrame | None = None, edge_
             progress(0.9, "作图 / figures")
         figs = paths.FIGS
         figs.mkdir(parents=True, exist_ok=True)
+        fig_failed = []        # H2：单张图存不了不中断；(文件名, 原因) 放进 df.attrs["figure_failures"]
+
+        def _note(fg, f):
+            if getattr(fg, "save_error", None):
+                fig_failed.append((f.name, fg.save_error))
         for ek in sorted(set(df.edge_key)) if len(df) else []:
             gl = [groups[s] for s in df[df.edge_key == ek]["sample"] if s in groups]
             for role in ("reference", "standard", "sample"):
@@ -447,9 +452,12 @@ def process_all(cfg: dict | None = None, meta: pd.DataFrame | None = None, edge_
                 for i in range(0, len(sub), 8):
                     chunk = sub[i:i + 8]
                     tag = f"{ek}_{role}_{i // 8}"
-                    xrep.plot_norm(chunk, out=figs / f"{tag}_norm.png", title=f"{ek} {role}")
-                    xrep.plot_k_r(chunk, kweight=cfg["edges"][ek]["ft"]["kweight"],
-                                  out=figs / f"{tag}_k_R.png", title=f"{ek} {role}")
+                    f1, f2 = figs / f"{tag}_norm.png", figs / f"{tag}_k_R.png"
+                    _note(xrep.plot_norm(chunk, out=f1, title=f"{ek} {role}"), f1)
+                    _note(xrep.plot_k_r(chunk, kweight=cfg["edges"][ek]["ft"]["kweight"],
+                                        out=f2, title=f"{ek} {role}"), f2)
+        if fig_failed:
+            df.attrs["figure_failures"] = fig_failed
     return df, groups
 
 

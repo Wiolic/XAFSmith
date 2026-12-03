@@ -69,7 +69,10 @@ class FitView(QWidget):
         head.addWidget(t, 1)
 
         def save():
-            base = services.save_fit(full, "GUI fit").base
+            sr = services.save_fit(full, "GUI fit")
+            base = sr.base
+            if sr.failed:        # H2：单张图存不了不中断，保存结果照旧，另给一条提示
+                W.toast(page, sr.failed_text(W.LANG["v"]), "warn")
             if ids:
                 W.toast(page, T(f"已保存：output/fits/exafs_fits.csv、models/{base}.json、报告与 {len(ids)} 张拟合图",
                                 f"Saved: output/fits/exafs_fits.csv, models/{base}.json, report and {len(ids)} figures"))

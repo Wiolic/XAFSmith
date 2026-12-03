@@ -242,12 +242,20 @@ def cmd_calib(a):
     print(f"→ {paths.rel(paths.CALIB_JSON)}")
 
 
+def _warn_failed(failed, what=("图", "figures")):
+    """H2：单个文件存不了不中断，结束时把失败的列在 stderr（中英文）；已写出的文件保留"""
+    if failed:
+        from .errors import failed_text
+        print(failed_text(failed, "zh", what) + " / " + failed_text(failed, "en", what), file=sys.stderr)
+
+
 def cmd_process(a):
     from . import paths, pipeline as pl
     _pd()
     df, _ = pl.process_all(edge_keys=[a.edge] if a.edge else None, make_figs=not a.nofig)
     print(df.drop(columns=[c for c in ("scans_used",) if c in df]).to_string())
     print(f"→ {paths.rel(paths.PROC)}/（.nor .chik .chir、process_summary.csv）, {paths.rel(paths.FIGS)}/")
+    _warn_failed(df.attrs.get("figure_failures"), ("图", "figures"))
 
 
 def cmd_kcheck(a):
@@ -346,6 +354,7 @@ def cmd_fit(a):
     figs = ", ".join(paths.rel(f) if summ.get("multi") else f"{paths.rel(paths.FIGS)}/{f.name}"
                      for f in saved.files if f.suffix == ".png")
     print(f"→ {paths.rel(paths.FITS)}/{saved.base}.fit_report.txt, {paths.rel(paths.FITS_CSV)}, {figs}")
+    _warn_failed(saved.failed)
 
 
 def _print_fit_summary(summ):
@@ -385,8 +394,10 @@ def _quickfit_report(res, table=None):
     """--report：把这次快速拟合写成汇报包（output/reports/<模型名>_<时间>/；与界面“导出汇报包”同一函数）"""
     from . import quickfit_report as qr
     d = qr.default_dir(res)
-    page = qr.write(res, d, lang="zh", table=table)
+    failed = []
+    page = qr.write(res, d, lang="zh", table=table, failures=failed)
     print(f"→ 汇报包 / report: {page.parent}")
+    _warn_failed(failed)
 
 
 def _quickfit_joint(a, s02, src, kw, edges, s2):
@@ -431,6 +442,7 @@ def _quickfit_joint(a, s02, src, kw, edges, s2):
     figs = [paths.rel(f) for f in saved.files if f.suffix == ".png"]
     print(f"→ {paths.rel(paths.MODELS)}/{base}.json, {paths.rel(paths.FITS)}/{base}.fit_report.txt, {paths.rel(paths.FITS_CSV)}, "
           + (f"{paths.rel(csv)}, " if csv else "") + ", ".join(str(f) for f in figs))
+    _warn_failed(saved.failed)
 
 
 def cmd_quickfit(a):
@@ -475,9 +487,11 @@ def cmd_quickfit(a):
         if target.exists():
             sys.exit(f"模型 {base} 已存在，不覆盖：用 --name 换名 / model {base} already exists and is not overwritten: use --name")
     for r in results:
-        base = sv.save_fit(r.fit, "xafsmith quickfit").base
+        sr = sv.save_fit(r.fit, "xafsmith quickfit")
+        base = sr.base
         print(f"→ {paths.rel(paths.MODELS)}/{base}.json, {paths.rel(paths.FITS)}/{base}.fit_report.txt, "
               f"{paths.rel(paths.FITS_CSV)}, {paths.rel(paths.FIGS)}/{base}_fit.png")
+        _warn_failed(sr.failed)
 
 
 def cmd_trend(a):
@@ -614,7 +628,8 @@ def cmd_lcf(a):
         print(lc.fit_all_combinations(smp, stds, **kws).head(10).to_string())
     files = sv.save_lcf(r, sample=a.sample, standards=a.standards, kwargs=dict(kws, sum_to_one=not a.free),
                         note=a.note, tool="xafsmith lcf")
-    print(f"→ {paths.rel(paths.LCF_CSV)}, {paths.rel(files[1])}")
+    print(f"→ {paths.rel(paths.LCF_CSV)}, {paths.rel(files[1]) if not files.failed else ''}")
+    _warn_failed(files.failed)
 
 
 def cmd_plan(a):

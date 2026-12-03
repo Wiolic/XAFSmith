@@ -202,7 +202,7 @@ def _esc_items(items, lang):
     return '<ul class="v">' + "".join(out) + "</ul>"
 
 
-def _html(res, lang, figs, methods, version, when):
+def _html(res, lang, figs, methods, version, when, failed=()):
     zh = lang == "zh"
     rs, batch = _results(res)
     n = count_issues(res)
@@ -229,6 +229,9 @@ def _html(res, lang, figs, methods, version, when):
                                        f"R {w['rmin']:.2f}–{w['rmax']:.2f} Å；±为 1σ。" if zh else
                                        f"Window: k {w['kmin']:g}–{w['kmax']:g} Å⁻¹ (dk {w['dk']:g}, {w['window']}), k-weight {w['kweight']}, "
                                        f"R {w['rmin']:.2f}–{w['rmax']:.2f} Å; ± is 1σ.") + "</p>")
+    if failed:
+        from .errors import failed_text
+        parts.append("<div class='warn'>⚠ " + html.escape(failed_text(list(failed), lang, ("图", "figures"))) + "</div>")
     parts.append("<h2>" + ("图" if zh else "Figures") + "</h2><div class='figs'>"
                  + "".join(f"<img src='{html.escape(f)}' alt='{html.escape(f)}'>" for f in figs) + "</div>")
     parts.append("<h2>" + ("方法段落" if zh else "Methods") + "</h2><div class='methods'>" + html.escape(methods["zh" if zh else "en"])
@@ -238,21 +241,30 @@ def _html(res, lang, figs, methods, version, when):
     return "".join(parts)
 
 
-def write(res, out_dir, lang="zh", table=None, now=None):
+def write(res, out_dir, lang="zh", table=None, now=None, failures=None):
     """写汇报包到 out_dir（不存在则建；已有同名文件会被覆盖）。res：QuickResult 或 JointResult；
-    table：联合拟合的趋势表（缺省现算，失败则略去趋势图）。返回报告.html 的路径。"""
+    table：联合拟合的趋势表（缺省现算，失败则略去趋势图）。单张图存不了不中断整份报告：原因写进报告.html 顶部的提示，
+    并追加到 failures（传入的 list，元素 (图文件名, "类型名: 消息")）供命令行与界面提示。返回报告.html 的路径。"""
     from . import __version__
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     when = now or datetime.now()
     rs, batch = _results(res)
     figs = []
+    failed = failures if failures is not None else []
+
+    def put(f, make):
+        try:
+            make().savefig(out / f, dpi=DPI)
+            figs.append(f)
+        except Exception as exc:      # noqa: BLE001  H2：一张图失败不影响其余
+            logs.log.warning("quickfit_report：%s 未保存", f, exc_info=True)
+            failed.append((f, f"{type(exc).__name__}: {exc}"))
+    n0 = len(failed)
     for i, r in enumerate(rs):
         c, summ = _curves(res, i)
         for kind, fn in (("chiR", plot_chir), ("chik", plot_chik)):
-            f = f"{_safe(r.sample)}_{kind}.png"
-            fn(c, summ, r.sample, lang).savefig(out / f, dpi=DPI)
-            figs.append(f)
+            put(f"{_safe(r.sample)}_{kind}.png", lambda fn=fn, c=c, summ=summ, r=r: fn(c, summ, r.sample, lang))
     if batch is not None:
         if table is None:
             try:
@@ -261,9 +273,7 @@ def write(res, out_dir, lang="zh", table=None, now=None):
                 logs.log.warning("quickfit_report: 趋势表失败，趋势图略去", exc_info=True)
         if table is not None and len(table):
             for key in _TREND:
-                f = f"trend_{key}.png"
-                plot_trend(table, key, res.fit.get("trend_order"), lang).savefig(out / f, dpi=DPI)
-                figs.append(f)
+                put(f"trend_{key}.png", lambda key=key: plot_trend(table, key, res.fit.get("trend_order"), lang))
     df = table_rows(res, lang)
     df.to_csv(out / "参数表.csv", index=False, encoding="utf-8-sig")
     (out / "判定.txt").write_text(verdict_text(res, lang) + "\n", encoding="utf-8")
@@ -272,5 +282,5 @@ def write(res, out_dir, lang="zh", table=None, now=None):
                                  else ("# Methods (auto-generated draft; check before quoting)\n\n## English\n\n" + m["en"] + "\n\n## 中文\n\n" + m["zh"] + "\n"),
                                  encoding="utf-8")
     page = out / "报告.html"
-    page.write_text(_html(res, lang, figs, m, __version__, when), encoding="utf-8")
+    page.write_text(_html(res, lang, figs, m, __version__, when, failed[n0:]), encoding="utf-8")
     return page

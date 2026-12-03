@@ -115,3 +115,23 @@ def test_cli_report(proj):
     assert len(dirs) == 1 and "汇报包" in r.stdout
     _check_folder(dirs[0], ["cu_metal_rt_chiR.png", "cu_metal_rt_chik.png"])
     assert not (proj / "models" / "QF_cli_rep.json").exists()            # --report 不等于 --save
+
+
+def test_one_figure_failing_does_not_stop_the_report(proj, monkeypatch):
+    """H2：一张图存不了，其余照写，失败原因进 failures 与 报告.html 顶部提示"""
+    from matplotlib.figure import Figure
+    orig = Figure.savefig
+
+    def sv(self, fname, *a, **kw):
+        if str(fname).endswith("_chik.png"):
+            raise OSError("disk full")
+        return orig(self, fname, *a, **kw)
+    monkeypatch.setattr(Figure, "savefig", sv)
+    res = qf.run(qf.build_model("cu_metal_rt", str(proj / FEFF), 3.0, "standard"))
+    d = proj / "output" / "reports" / "h2_partial"
+    failed = []
+    page = qr.write(res, d, failures=failed)
+    assert (d / "cu_metal_rt_chiR.png").is_file() and not (d / "cu_metal_rt_chik.png").exists() and page.is_file()
+    assert failed == [("cu_metal_rt_chik.png", "OSError: disk full")]
+    html = page.read_text(encoding="utf-8")
+    assert "以下图未保存" in html and "disk full" in html and "cu_metal_rt_chik.png'" not in html

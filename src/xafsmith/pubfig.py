@@ -449,10 +449,8 @@ class SaveResult(list):
 
     def failed_text(self, lang="zh"):
         """“以下格式未保存：svg（原因）…”；没有失败则返回空串"""
-        if not self.failed:
-            return ""
-        body = "; ".join(f"{f}（{why}）" if lang == "zh" else f"{f} ({why})" for f, why in self.failed)
-        return ("以下格式未保存：" if lang == "zh" else "Not saved: ") + body
+        from .errors import failed_text
+        return failed_text(self.failed, lang)
 
 
 def save(fig, caption, base, formats=("tiff", "png", "svg"), dpi=600):

@@ -176,6 +176,31 @@ class SaveResult:
     base: str
     files: list = field(default_factory=list)
     trend: Path | None = None
+    failed: list = field(default_factory=list)       # H2：[(图文件名, "类型名: 消息")]，单张图存不了不中断其余
+
+    def failed_text(self, lang="zh"):
+        from xafsmith.errors import failed_text
+        return failed_text(self.failed, lang, ("图", "figures"))
+
+
+class SaveList(list):
+    """文件列表（照旧可迭代、可下标）；failed 为存不了的图 [(文件名, 原因)]"""
+
+    def __init__(self, files=()):
+        super().__init__(files)
+        self.failed = []
+
+    def failed_text(self, lang="zh"):
+        from xafsmith.errors import failed_text
+        return failed_text(self.failed, lang, ("图", "figures"))
+
+
+def _fig_save(fig, f, files, failed):
+    """report.plot_* 已把存盘失败记在 fig.save_error：成功则登记文件，失败则登记原因"""
+    if getattr(fig, "save_error", None):
+        failed.append((Path(f).name, fig.save_error))
+    else:
+        files.append(f)
 
 
 def _last_kw(kw):
@@ -205,12 +230,12 @@ def save_fit(fit, tool, *, write_model=True, trend=True) -> SaveResult:
         if summ.get("multi"):
             for d in xfit.normalize_model(md)["datasets"]:
                 f = paths.FIGS / f"{base}_{safe(d['id'])}_fit.png"
-                xrep.plot_fit(fit["curves"][d["id"]], xfit.dataset_view(summ, d["id"]), kweight=_last_kw(d["kweight"]), out=f)
-                out.files.append(f)
+                fg = xrep.plot_fit(fit["curves"][d["id"]], xfit.dataset_view(summ, d["id"]), kweight=_last_kw(d["kweight"]), out=f)
+                _fig_save(fg, f, out.files, out.failed)
         else:
             f = paths.FIGS / f"{base}_fit.png"
-            xrep.plot_fit(fit["curves"], summ, kweight=_last_kw(md["kweight"]), out=f)
-            out.files.append(f)
+            fg = xrep.plot_fit(fit["curves"], summ, kweight=_last_kw(md["kweight"]), out=f)
+            _fig_save(fg, f, out.files, out.failed)
     out.files.append(write_params(paths.FITS / f"{base}.params.json", md, tool))
     if trend and summ.get("multi") and len(summ["datasets"]) >= 2:      # C2：联合拟合顺带写趋势表（失败不影响已保存的结果）
         try:
@@ -247,7 +272,7 @@ def save_compare(df, models, tool, out=None) -> Path:
 
 
 # ----------------------------------------------------------------------------- LCF
-def save_lcf(r, *, sample, standards, kwargs, note, tool, figure=True) -> list[Path]:
+def save_lcf(r, *, sample, standards, kwargs, note, tool, figure=True) -> SaveList:
     """LCF 结果：追加一行到 lcf/lcf_results.csv；figure 为真时另写 figs/lcf_<safe(样品)>.png；
     lcf/lcf_<safe(样品)>.params.json 记录样品、标样、全部 lcf 关键字参数（kwargs 之外取 `fit_lcf.lcf` 的缺省值）与备注。"""
     import inspect
@@ -260,12 +285,12 @@ def save_lcf(r, *, sample, standards, kwargs, note, tool, figure=True) -> list[P
     for d in (paths.LCF, paths.FIGS):
         d.mkdir(parents=True, exist_ok=True)
     append_csv(pd.DataFrame([xlcf.result_row(r, note)]), paths.LCF_CSV)
-    files = [paths.LCF_CSV]
+    files = SaveList([paths.LCF_CSV])
     if figure:
         f = paths.FIGS / f"lcf_{base}.png"
         with plain_rc():
-            xrep.plot_lcf(r, out=f)
-        files.append(f)
+            fg = xrep.plot_lcf(r, out=f)
+        _fig_save(fg, f, files, files.failed)
     eff = {k: v.default for k, v in inspect.signature(xlcf.lcf).parameters.items()
            if k not in ("sample", "standards") and v.default is not inspect.Parameter.empty}
     eff.update(kwargs)
