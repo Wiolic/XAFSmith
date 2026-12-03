@@ -2,7 +2,7 @@
 统一构建脚本（本机与 CI 共用）。在 XAFSmith/ 目录下运行：
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-SkipTests] [-SkipInstaller] [-LimitMB 550] [-Python python]
 步骤：
-  1. 独立构建环境 .venv-build（不动日常 .venv）：pip install -e . pyinstaller，然后卸载 mkl / mkl_fft（larch 回退到 scipy.fftpack）
+  1. 独立构建环境 .venv-build（不动日常 .venv）：pip install -e .[dev,origin] pyinstaller（origin = originpro，图片导出直接生成 .opju 用），然后卸载 mkl / mkl_fft（larch 回退到 scipy.fftpack）
   2. 在构建环境里跑 pytest（unit + benchmark）——证明去掉 MKL 后数值不变
   3. PyInstaller 构建 → size_report 体积护栏（超限或出现禁用包则失败）
   4. 冒烟测试：--version / validate / process / fit Cu 箔（amp≈0.92、ΔE0≈4.4）
@@ -32,7 +32,7 @@ $venv = Join-Path $root ".venv-build"
 if (-not (Test-Path (Join-Path $venv "Scripts\python.exe"))) { Run $Python @("-m", "venv", $venv) }
 $py = Join-Path $venv "Scripts\python.exe"
 Run $py @("-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel", "--quiet")
-Run $py @("-m", "pip", "install", "-e", ".[dev]", "pyinstaller", "-c", "packaging\constraints-win-py312.txt", "--quiet")
+Run $py @("-m", "pip", "install", "-e", ".[dev,origin]", "pyinstaller", "-c", "packaging\constraints-win-py312.txt", "--quiet")
 $ErrorActionPreference = "Continue"; & $py -m pip uninstall -y mkl_fft mkl; $ErrorActionPreference = "Stop"   # 未安装时报错无妨
 $left = & $py -m pip list --format=freeze | Select-String -Pattern "^(mkl|mkl_fft)=="
 if ($left) { throw "mkl 仍在构建环境里：$left" }
