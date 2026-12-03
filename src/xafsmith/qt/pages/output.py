@@ -408,6 +408,11 @@ class PubFigPage(Page):
             def done(r):
                 if r["mode"] == "originpro":
                     W.toast(self, T(f"已生成 Origin 工程：{paths.rel(Path(r['opju']))}", f"Origin project: {paths.rel(Path(r['opju']))}"))
+                elif r.get("reason"):
+                    W.toast(self, T(f"Origin 未能启动（{r['reason']}）：已写出数据与脚本到 {paths.rel(Path(r['folder']))}，"
+                                    "在 Origin 脚本窗口运行 build_origin.py（见 README_Origin.txt）",
+                                    f"Origin could not be started ({r['reason']}): data and script written to {paths.rel(Path(r['folder']))}; "
+                                    "run build_origin.py in Origin's script window (see README_Origin.txt)"), "warn")
                 else:
                     W.toast(self, T(f"未找到 Origin（originpro）：已写出数据与脚本到 {paths.rel(Path(r['folder']))}，"
                                     "在 Origin 脚本窗口运行 build_origin.py（见 README_Origin.txt）",

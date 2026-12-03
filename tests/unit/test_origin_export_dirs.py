@@ -68,3 +68,53 @@ def test_originpro_mode_leaves_only_opju(tmp_path, monkeypatch):
     assert r["mode"] == "originpro"
     assert [p.name for p in od.iterdir()] == ["fig_XANES_A.opju"]
     assert not any(str(od) in g["csv"] for g in built["graphs"])   # CSV 写在临时文件夹
+
+
+def _fake_origin(monkeypatch, exc):
+    import types
+    fake = types.ModuleType("originpro")
+    fake.exit = lambda: None                              # 假 originpro：不启动 Origin
+    monkeypatch.setitem(sys.modules, "originpro", fake)
+    monkeypatch.setattr(oe, "originpro_available", lambda: True)
+    from xafsmith import origin_builder
+
+    def build(spec, op):
+        raise exc
+    monkeypatch.setattr(origin_builder, "build", build)
+
+
+def test_auto_mode_falls_back_to_script_when_origin_fails(tmp_path, monkeypatch):
+    _fake_origin(monkeypatch, RuntimeError("no Origin"))
+    fig = _fig()
+    try:
+        od = tmp_path / "out"
+        r = oe.export(fig, od, "fig_XANES_A", kind="xanes")           # use_originpro=None：自动判断
+    finally:
+        plt.close(fig)
+    assert r["mode"] == "script" and r["opju"] is None
+    assert "RuntimeError" in r["reason"] and "no Origin" in r["reason"]
+    names = {p.name for p in od.iterdir()}
+    assert {"build_origin.py", "spec.json"} <= names and any(n.endswith(".csv") for n in names)
+    assert r["script"] == str((od / "build_origin.py").resolve())
+
+
+def test_explicit_origin_failure_still_raises(tmp_path, monkeypatch):
+    import pytest
+    _fake_origin(monkeypatch, RuntimeError("no Origin"))
+    fig = _fig()
+    try:
+        with pytest.raises(RuntimeError, match="no Origin"):
+            oe.export(fig, tmp_path / "out", "fig", kind="xanes", use_originpro=True)
+    finally:
+        plt.close(fig)
+    assert not (tmp_path / "out").exists()                # 失败不留空文件夹
+
+
+def test_script_mode_reason_is_none(tmp_path, monkeypatch):
+    monkeypatch.setattr(oe, "originpro_available", lambda: False)
+    fig = _fig()
+    try:
+        r = oe.export(fig, tmp_path / "o", "fig", kind="xanes")
+    finally:
+        plt.close(fig)
+    assert r["mode"] == "script" and r["reason"] is None

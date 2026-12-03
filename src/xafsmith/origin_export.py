@@ -221,21 +221,29 @@ def unique_dir(root, stem):
     return d
 
 
+def _export_script(fig, out_dir, name, kind, png, reason=None):
+    spec = figure_spec(fig, out_dir, name, kind, png)
+    if not spec["graphs"]:
+        raise ValueError("图中没有可导出的曲线")
+    script = write_script(spec, out_dir)
+    return dict(mode="script", opju=None, script=str(script), folder=str(out_dir.resolve()), reason=reason)
+
+
 def export(fig, out_dir, name, kind="", use_originpro=None, png=False):
-    """返回 dict(mode="originpro"|"script", opju, script, folder)。
+    """返回 dict(mode="originpro"|"script", opju, script, folder, reason)。
     originpro 模式：数据 CSV、spec.json 与 build_origin.py 写在临时文件夹，工程建好后删除，out_dir 里只留 <name>.opju
-    （png=True 时另有 <book>_origin.png）。script 模式（没有 originpro）：数据与脚本写在 out_dir，在 Origin 里运行后生成工程。"""
+    （png=True 时另有 <book>_origin.png）。script 模式（没有 originpro）：数据与脚本写在 out_dir，在 Origin 里运行后生成工程，reason 为 None。
+    use_originpro=None（自动判断）时，originpro 路线建工程失败（例如 Origin 没装或启动不了）会回退到 script 模式，
+    reason 为 “类型名: 消息”；调用方显式传 use_originpro=True 时照旧抛出。"""
     out_dir = Path(out_dir)
-    if use_originpro is None:
+    auto = use_originpro is None
+    if auto:
         use_originpro = originpro_available()
     if not use_originpro:
-        spec = figure_spec(fig, out_dir, name, kind, png)
-        if not spec["graphs"]:
-            raise ValueError("图中没有可导出的曲线")
-        script = write_script(spec, out_dir)
-        return dict(mode="script", opju=None, script=str(script), folder=str(out_dir.resolve()))
+        return _export_script(fig, out_dir, name, kind, png)
     import tempfile
     work = Path(tempfile.mkdtemp(prefix="xafsmith_origin_"))
+    fallback = None
     try:
         spec = figure_spec(fig, work, name, kind, False)
         if not spec["graphs"]:
@@ -245,19 +253,29 @@ def export(fig, out_dir, name, kind="", use_originpro=None, png=False):
         if png:
             for g in spec["graphs"]:
                 g["png"] = str((out_dir / f"{g['book']}_origin.png").resolve())
-        import originpro as op
-        from . import origin_builder
         try:
-            origin_builder.build(spec, op)
-        finally:
+            import originpro as op
+            from . import origin_builder
             try:
-                op.exit()
-            except Exception:   # noqa: BLE001
-                logs.log.debug("origin_export.export 出错（已忽略或已提示）", exc_info=True)
+                origin_builder.build(spec, op)
+            finally:
+                try:
+                    op.exit()
+                except Exception:   # noqa: BLE001
+                    logs.log.debug("origin_export.export 出错（已忽略或已提示）", exc_info=True)
+        except Exception as ex:     # noqa: BLE001  自动判断时回退到 script 模式
+            if not auto:
+                raise
+            logs.log.warning("origin_export.export：建 Origin 工程失败，回退为数据与脚本：%s", name, exc_info=True)
+            fallback = f"{type(ex).__name__}: {ex}"
     except BaseException:
         if out_dir.is_dir() and not any(out_dir.iterdir()):
             out_dir.rmdir()                      # 失败时不留空文件夹
         raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return dict(mode="originpro", opju=spec["out"], script=None, folder=str(out_dir.resolve()))
+    if fallback is not None:
+        for f in out_dir.glob("*.opju"):         # 半成品工程不留
+            f.unlink(missing_ok=True)
+        return _export_script(fig, out_dir, name, kind, png, reason=fallback)
+    return dict(mode="originpro", opju=spec["out"], script=None, folder=str(out_dir.resolve()), reason=None)
