@@ -153,3 +153,57 @@ def test_merge_scans_page(app, w, ctx, proj):
     S.groups.pop("cu_dup_for_merge", None)
     if not existed and out.exists():
         out.unlink()
+
+
+def _break_svg():
+    """模拟安装包缺 SVG 后端：Figure.savefig 存 .svg 时抛 ModuleNotFoundError；返回还原函数"""
+    from matplotlib.figure import Figure
+    orig = Figure.savefig
+
+    def sv(self, fname, *a, **kw):
+        if str(fname).lower().endswith(".svg"):
+            raise ModuleNotFoundError("No module named 'matplotlib.backends.backend_svg'")
+        return orig(self, fname, *a, **kw)
+    Figure.savefig = sv
+    return lambda: setattr(Figure, "savefig", orig)
+
+
+def test_export_partial_failure_pubfig_and_wavelet(app, w, ctx, proj):
+    """H2：SVG 存不了时，图片导出页与小波页其余文件照写，提示写明哪种格式失败与原因"""
+    need(ctx, "loaded")
+    P = w.pages
+    toasts = []
+    w.toast = lambda text, kind="ok": toasts.append((text, kind))
+    restore = _break_svg()
+    try:
+        w.go("pubfig")
+        P["pubfig"].state.update(kind="xanes", name="_test_fig_h2", sel=["feo_rt1", "Fe_foil"])
+        P["pubfig"].refresh()
+        n = len(W.ERRORS)
+        click(P["pubfig"], "保存到 output/figs/journal/")
+        step("H2 图片导出（svg 失败）", n)
+        made = list((proj / "output" / "figs" / "journal").glob("_test_fig_h2.*"))
+        say({p.suffix for p in made} == {".tiff", ".png", ".txt"}, f"H2 图片导出：其余格式照写 {sorted(p.suffix for p in made)}")
+        say(any(k == "warn" and "未保存" in t and "svg" in t and "ModuleNotFoundError" in t for t, k in toasts), f"H2 图片导出提示：{toasts[-1:]}")
+        for p in made:
+            p.unlink()
+
+        toasts.clear()
+        w.go("wavelet")
+        pg = P["wavelet"]
+        pg.state.update(k="cu_metal_rt", k2="", kind="Morlet", kw=2)
+        pg.refresh()
+        wait(app)
+        n = len(W.ERRORS)
+        click(pg, "导出数据与图")
+        step("H2 小波页导出（svg 失败）", n)
+        od = proj / "output" / "gui" / "wavelet"
+        made = list(od.glob("cu_metal_rt_morlet_k2*"))
+        say({".png", ".csv", ".json"} <= {p.suffix for p in made} and not any(p.suffix == ".svg" for p in made),
+            f"H2 小波页：png/csv 照写、无 svg {sorted(p.name for p in made)}")
+        say(any(k == "warn" and "未保存" in t and "svg" in t and "ModuleNotFoundError" in t for t, k in toasts), f"H2 小波页提示：{toasts[-1:]}")
+        for p in made:
+            p.unlink()
+    finally:
+        restore()
+        del w.toast

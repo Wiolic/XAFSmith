@@ -759,6 +759,9 @@ def cmd_figure(a):
     print("图注 / caption:", cap)
     for f in files:
         print("→", paths.rel(f))
+    if files.failed:        # H2：失败的格式不影响其余；有任何失败则退出码 1
+        print("未保存 / not saved: " + "; ".join(f"{fm}（{why}）" for fm, why in files.failed), file=sys.stderr)
+        sys.exit(1)
 
 
 def cmd_agent(a):

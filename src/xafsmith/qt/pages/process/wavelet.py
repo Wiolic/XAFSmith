@@ -289,27 +289,38 @@ class WaveletPage(Page):
             od = paths.GUI / "wavelet"
             od.mkdir(parents=True, exist_ok=True)
             kind = w["kind"].value()
-            names = []
+            names, failed = [], []        # H2：一个样品失败不影响其他；格式失败与样品失败汇总成一条提示
             for d in cur.get("data", []):
                 kk, rr, Wt = d["kk"], d["rr"], d["W"]
-                base = od / f"{safe(d['name'])}_{kind.lower()}_k{w['kw'].value()}"
-                # 矩阵：第一行为 k，第一列为 R
-                mat = np.vstack([np.concatenate([[np.nan], kk]), np.column_stack([rr, Wt])])
-                np.savetxt(base.with_suffix(".csv"), mat, delimiter=",", fmt="%.6g",
-                           header="first row: k (1/A); first column: R (A, not phase-corrected); values: |W|", comments="# ", encoding="utf-8")
-                if isinstance(d.get("tab"), pd.DataFrame):
-                    d["tab"].to_csv(str(base) + "_maxima.csv", index=False, encoding="utf-8-sig")
-                par = dict(sample=d["name"], wavelet=kind, kweight=w["kw"].value(), kmax=S.ft_par["kmax"],
-                           rmax=w["rmax"].value(), r_windows=rng.text())
-                if kind == "Morlet":
-                    par.update(eta=w["eta"].value(), sigma=w["sig"].value())
-                write_params(str(base) + ".params.json", par, "gui:wavelet")
-                with plain_rc():
-                    fig, cap = pf.wavelet(kk, rr, Wt, label=d["name"], rmax=w["rmax"].value(), kweight=w["kw"].value())
-                    pf.save(fig, cap, base, ("png", "svg"), dpi=600)
-                names.append(base.name)
-            W.toast(self, T(f"已导出到 {paths.rel(od)}：", f"Exported to {paths.rel(od)}: ") + "、".join(names)
-                    + T("（各含 .csv / _maxima.csv / .png / .svg / .params.json）", " (.csv / _maxima.csv / .png / .svg / .params.json each)"))
+                try:
+                    base = od / f"{safe(d['name'])}_{kind.lower()}_k{w['kw'].value()}"
+                    # 矩阵：第一行为 k，第一列为 R
+                    mat = np.vstack([np.concatenate([[np.nan], kk]), np.column_stack([rr, Wt])])
+                    np.savetxt(base.with_suffix(".csv"), mat, delimiter=",", fmt="%.6g",
+                               header="first row: k (1/A); first column: R (A, not phase-corrected); values: |W|", comments="# ", encoding="utf-8")
+                    if isinstance(d.get("tab"), pd.DataFrame):
+                        d["tab"].to_csv(str(base) + "_maxima.csv", index=False, encoding="utf-8-sig")
+                    par = dict(sample=d["name"], wavelet=kind, kweight=w["kw"].value(), kmax=S.ft_par["kmax"],
+                               rmax=w["rmax"].value(), r_windows=rng.text())
+                    if kind == "Morlet":
+                        par.update(eta=w["eta"].value(), sigma=w["sig"].value())
+                    write_params(str(base) + ".params.json", par, "gui:wavelet")
+                    with plain_rc():
+                        fig, cap = pf.wavelet(kk, rr, Wt, label=d["name"], rmax=w["rmax"].value(), kweight=w["kw"].value())
+                        res = pf.save(fig, cap, base, ("png", "svg"), dpi=600)
+                    failed += [f'{d["name"]}.{fm}（{why}）' for fm, why in res.failed]
+                    names.append(base.name)
+                except Exception as exc:      # noqa: BLE001
+                    logs.log.warning("小波页导出：%s 失败", d["name"], exc_info=True)
+                    failed.append(f'{d["name"]}（{type(exc).__name__}: {exc}）')
+            if names:
+                msg = T(f"已导出到 {paths.rel(od)}：", f"Exported to {paths.rel(od)}: ") + "、".join(names)
+            else:
+                msg = T("没有导出任何样品", "Nothing was exported")
+            if failed:
+                W.toast(self, msg + T("；以下未保存：", "; not saved: ") + "；".join(failed), "warn")
+            else:
+                W.toast(self, msg + T("（各含 .csv / _maxima.csv / .png / .svg / .params.json）", " (.csv / _maxima.csv / .png / .svg / .params.json each)"))
         ctl.add(W.hbox(W.button(T("打开 output/gui/wavelet", "Open output/gui/wavelet"), icon_name="external",
                                  slot=lambda: W.open_folder(paths.GUI / "wavelet")), None,
                         W.button(T("导出数据与图", "Export data and figure"), primary=True, icon_name="download",

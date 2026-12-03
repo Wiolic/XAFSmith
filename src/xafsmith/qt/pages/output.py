@@ -384,7 +384,11 @@ class PubFigPage(Page):
                 cur["fig"].set_dpi(100)
                 files = pf.save(cur["fig"], cur["cap"], paths.PUBFIGS / base_name(), fmts.value())
             cur["fig"] = None
-            W.toast(self, T("已保存：", "Saved: ") + ", ".join(p.name for p in files))
+            saved = T("已保存：", "Saved: ") + ", ".join(p.name for p in files)
+            if files.failed:        # H2：一种格式失败不影响其余；成功与失败合成一条 warn 提示
+                W.toast(self, saved + " | " + files.failed_text(W.LANG["v"]), "warn")
+            else:
+                W.toast(self, saved)
             W.wait_cursor(render)
 
         obtn = W.button(T("导出 Origin 工程 (.opju)", "Export Origin project (.opju)"), icon_name="download",
