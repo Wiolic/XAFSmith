@@ -123,6 +123,7 @@ class WaveletPage(Page):
 
     def build(self):
         from xafsmith import wavelet as xwav
+        from xafsmith.defaults import WAVELET as _D
         from ...state import parse_ranges
         S = self.S
         self.header(T("同一 R 处，重散射体的极大值出现在较高 k，轻散射体（O 等）在较低 k。可选第二条谱左右对比（参数完全相同）。",
@@ -140,9 +141,9 @@ class WaveletPage(Page):
         w = dict(k=W.combo(cands, st.get("k")),
                  k2=W.combo([NONE] + cands, st.get("k2", NONE) if st.get("k2", NONE) in cands else NONE,
                             fmt=lambda x: x or T("（不对比）", "(none)")),
-                 kind=W.combo(["Morlet", "Cauchy"], st.get("kind", "Morlet")),
-                 kw=W.combo([1, 2, 3], st.get("kw", 2)), eta=W.num(st.get("eta", 10), 1, 30, 1),
-                 sig=W.num(st.get("sig", 1.0), 0.2, 5, 0.1), rmax=W.num(st.get("rmax", 5.0), 2, 8, 0.5))
+                 kind=W.combo(["Morlet", "Cauchy"], st.get("kind", _D["kind"])),
+                 kw=W.combo([1, 2, 3], st.get("kw", _D["kweight"])), eta=W.num(st.get("eta", _D["eta"]), 1, 30, 1),
+                 sig=W.num(st.get("sig", _D["sigma"]), 0.2, 5, 0.1), rmax=W.num(st.get("rmax", _D["rmax"]), 2, 8, 0.5))
         same = W.check(T("两图共用色标（比较绝对强度）", "Shared colour scale (compare absolute |W|)"), st.get("same", False))
         ctl.add(W.fields((T("谱（左）", "Spectrum (left)"), w["k"]), (T("对比谱（右）", "Compare with (right)"), w["k2"]),
                          (T("母小波", "Mother wavelet"), w["kind"]), (T("k 权重", "k-weight"), w["kw"]), cols=4))
@@ -156,7 +157,7 @@ class WaveletPage(Page):
         self.add(plot)
         # 各 R 区间的极大值
         mx = Card(T("各 R 区间的极大值", "Maxima in R windows"))
-        rng = W.text(st.get("rng", "1.0-2.0; 2.0-3.6"), "1.0-2.0; 2.0-3.6")
+        rng = W.text(st.get("rng", _D["windows"]), _D["windows"])
         mx.add(W.field(T("R 区间（Å，未相移校正；多个用 ; 分隔）", "R windows (Å, not phase-corrected; separate with ;)"), rng))
         holder = W.vbox()
         mx.add(holder)

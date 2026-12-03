@@ -322,16 +322,77 @@ def fit(curves, summ, size="双栏 178 mm", kweight=2, rmax=6.0, model=None):
     return fig, cap
 
 
+def wavelet_fig(items, size=None, rmax=6.0, kweight=2, cmap="viridis", reverse=False, shared=False, maxima=None,
+                kind=None, eta=None, sigma=None):
+    """小波强度图（contourf）。items：1–2 个 dict(k, r, W, label)；1 个 → 单栏 85 mm，2 个 → 双栏 178 mm 并排（给了 size 就用 size）。
+    reverse：配色取反；shared（两图时）：两图 levels 相同（0…两者最大值，41 个边界）、只放一个色标；
+    maxima：每图一组 [(k, r), …]，画白色带黑描边的“+”。kind / eta / sigma 只用于图注（给了才写母小波）。"""
+    import matplotlib.patheffects as pe
+    items = list(items)
+    if not 1 <= len(items) <= 2:
+        raise ValueError("wavelet_fig 需要 1–2 个谱 / wavelet_fig takes 1 or 2 spectra")
+    n = len(items)
+    fig, axs, s = _fig(size or ("单栏 85 mm" if n == 1 else "双栏 178 mm"), n)
+    cm = cmap + "_r" if reverse else cmap
+    share = bool(shared) and n == 2
+    levels = np.linspace(0.0, max(float(np.max(d["W"])) for d in items), 41) if share else 40
+    last = None
+    for i, (ax, d) in enumerate(zip(axs, items)):
+        m = ax.contourf(d["k"], d["r"], d["W"], levels, cmap=cm)
+        last = m
+        if not share:
+            cb = fig.colorbar(m, ax=ax)
+            cb.ax.tick_params(direction="out")
+        ax.set_ylim(d["r"][0], rmax)
+        ax.set_xlabel("k (Å$^{-1}$)")
+        if i == 0 or n == 1:
+            ax.set_ylabel(RLABEL)
+        if d.get("label"):
+            ax.set_title(chem(d["label"]), fontsize=plt.rcParams["font.size"])
+        pts = (maxima[i] if maxima is not None and i < len(maxima) else None) or []
+        if len(pts):
+            ax.plot([p[0] for p in pts], [p[1] for p in pts], "+", color="white", ms=1.1 * s["font"], mew=0.15 * s["font"],
+                    path_effects=[pe.withStroke(linewidth=0.3 * s["font"], foreground="black")], zorder=5)
+    if share:
+        cb = fig.colorbar(last, ax=list(axs))
+        cb.ax.tick_params(direction="out")
+    labels = " and ".join(str(d.get("label", "")) for d in items if d.get("label"))
+    cap = f"Wavelet transform (k$^{kweight}$-weighted" + (f", {kind} mother wavelet" if kind else "")
+    if kind == "Morlet" and eta is not None and sigma is not None:
+        cap += f", η = {eta:g}, σ = {sigma:g}"
+    cap += ")" + (f" of {labels}" if labels else "")
+    cap += "; R not phase-corrected"
+    if share:
+        cap += "; both panels share one colour scale (absolute |W|)"
+    if maxima is not None and any(len(x) for x in maxima):
+        cap += "; + marks the maximum of |W| in each R window"
+    return fig, cap + "."
+
+
+def parse_windows(txt):
+    """'1.0-2.0; 2.0-3.6' → [[1.0, 2.0], [2.0, 3.6]]（R 区间；分隔符 ; , 换行；无法识别抛 ValueError）"""
+    import re
+    out = []
+    for part in re.split(r"[;；,，\n]+", txt or ""):
+        part = part.strip()
+        if not part:
+            continue
+        m = re.match(r"^\s*([0-9.]+)\s*[-–~～]\s*([0-9.]+)\s*$", part)
+        if not m:
+            raise ValueError(f"无法识别“{part}”，格式为 起始-结束，如 1.0-2.0 / cannot parse “{part}”; use start-end")
+        out.append(sorted((float(m.group(1)), float(m.group(2)))))
+    return out
+
+
+def wavelet_maxima(kk, rr, W, windows):
+    """各 R 区间 |W| 极大值的 (k, R) 点（来自 wavelet.maxima，与小波页的极大值表一致）"""
+    from . import wavelet as xwav
+    return [(m["k_max"], m["r_max"]) for m in xwav.maxima(kk, rr, W, windows)]
+
+
 def wavelet(k, r, W, label="", size="单栏 85 mm", rmax=6.0, kweight=2):
-    fig, (ax,), s = _fig(size)
-    m = ax.contourf(k, r, W, 40, cmap="viridis")
-    cb = fig.colorbar(m, ax=ax)
-    cb.ax.tick_params(direction="out")
-    ax.set_ylim(r[0], rmax)
-    ax.set_xlabel("k (Å$^{-1}$)"); ax.set_ylabel(RLABEL)
-    if label:
-        ax.set_title(chem(label), fontsize=plt.rcParams["font.size"])
-    return fig, f"Wavelet transform (k$^{kweight}$-weighted) of {label}; R not phase-corrected."
+    """小波页导出用（单谱、viridis）：等价于 wavelet_fig 的一项"""
+    return wavelet_fig([dict(k=k, r=r, W=W, label=label)], size=size, rmax=rmax, kweight=kweight)
 
 
 # ------------------------------------------------------------------ C2：序列趋势图

@@ -48,3 +48,7 @@ FIT_PARAM_DEFAULTS: dict[str, Any] = dict(
 # 路径预览（pathpreview）：名义参数（S0²=1、N=简并度、ΔE0=ΔR=0，σ² 可改）与无参照样品时的 FT 设置
 PATH_PREVIEW = dict(sigma2=0.003, kstep=0.05, kmax_calc=20.0)
 PATH_PREVIEW_FT = dict(kmin=3.0, kmax=12.0, kweight=2, window="hanning", dk=1.0)
+
+# 小波变换（小波页缺省值，图片导出页 / `xafsmith figure --kind wavelet` 的初值）与图片导出可选配色
+WAVELET = dict(kind="Morlet", kweight=2, eta=10.0, sigma=1.0, rmax=5.0, windows="1.0-2.0; 2.0-3.6")
+WAVELET_CMAPS = ("viridis", "plasma", "inferno", "magma", "cividis", "jet", "hot", "gray")
