@@ -34,9 +34,13 @@ class FeffError(XafsmithError, RuntimeError):
     """FEFF 运行失败。"""
 
 
+class ExportError(XafsmithError, RuntimeError):
+    """导出时全部格式都失败（部分失败不抛，见 pubfig.SaveResult.failed）。"""
+
+
 # “未预料的错误”里显示的类名：新类显示为它所替换的内置类名，使换类前后的提示逐字相同（对象形式与后台任务带回的文字形式都走这里）
 _SHOWN = {"XafsmithError": "Exception", "ConfigError": "ValueError", "DataError": "ValueError",
-          "ModelError": "ValueError", "FeffError": "RuntimeError"}
+          "ModelError": "ValueError", "FeffError": "RuntimeError", "ExportError": "RuntimeError"}
 
 
 def shown_name(x) -> str:

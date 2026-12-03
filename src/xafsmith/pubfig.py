@@ -439,20 +439,48 @@ def trend_caption(table, panels, paths, xlabel=None, model="", edge=""):
     return c + " Fit results are model-dependent."
 
 
+class SaveResult(list):
+    """pubfig.save 的返回值：照旧是写出的文件列表；failed 为 [(格式, "类型名: 消息")]，一种格式失败不影响其余。"""
+    failed: list
+
+    def __init__(self, files=(), failed=()):
+        super().__init__(files)
+        self.failed = list(failed)
+
+    def failed_text(self, lang="zh"):
+        """“以下格式未保存：svg（原因）…”；没有失败则返回空串"""
+        if not self.failed:
+            return ""
+        body = "; ".join(f"{f}（{why}）" if lang == "zh" else f"{f} ({why})" for f, why in self.failed)
+        return ("以下格式未保存：" if lang == "zh" else "Not saved: ") + body
+
+
 def save(fig, caption, base, formats=("tiff", "png", "svg"), dpi=600):
-    """保存到 base.<fmt>（TIFF 用 LZW 压缩），并写 base.txt 图注；返回文件列表"""
+    """保存到 base.<fmt>（TIFF 用 LZW 压缩），并写 base.txt 图注；返回 SaveResult（写出的文件列表，.failed 为失败的格式）。
+    一种格式失败不中断其余；全部格式都失败才抛 ExportError。"""
+    from . import logs
+    from .errors import ExportError
     base = Path(base)
     base.parent.mkdir(parents=True, exist_ok=True)
-    out = []
-    for f in formats:
-        p = base.with_suffix("." + f)
-        kw = dict(dpi=dpi)
-        if f == "tiff":
-            kw["pil_kwargs"] = {"compression": "tiff_lzw"}
-        fig.savefig(p, **kw)
-        out.append(p)
-    t = base.with_suffix(".txt")
-    t.write_text(caption, encoding="utf-8")
-    out.append(t)
-    plt.close(fig)
+    out = SaveResult()
+    try:
+        for f in formats:
+            p = base.with_suffix("." + f)
+            kw = dict(dpi=dpi)
+            if f == "tiff":
+                kw["pil_kwargs"] = {"compression": "tiff_lzw"}
+            try:
+                fig.savefig(p, **kw)
+            except Exception as exc:      # noqa: BLE001  一种格式失败不影响其余
+                logs.log.warning("pubfig.save：%s 未保存", f, exc_info=True)
+                out.failed.append((f, f"{type(exc).__name__}: {exc}"))
+                continue
+            out.append(p)
+        t = base.with_suffix(".txt")
+        t.write_text(caption, encoding="utf-8")
+        out.append(t)
+    finally:
+        plt.close(fig)
+    if formats and out.failed and len(out.failed) == len(formats):
+        raise ExportError("所有格式都保存失败 / All formats failed: " + "; ".join(f"{f}: {w}" for f, w in out.failed))
     return out
