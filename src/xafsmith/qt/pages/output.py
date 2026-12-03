@@ -208,7 +208,7 @@ class PubFigPage(Page):
     key = "pubfig"
     needs = ("groups",)
 
-    KINDS = ["xanes", "deriv", "chik", "chir", "trend"]
+    KINDS = ["xanes", "deriv", "chik", "chir", "wavelet", "trend"]
 
     def stale_extra(self):
         """快速拟合页里改了趋势图顺序（存在拟合记录上）→ 回到本页时重建"""
@@ -221,7 +221,7 @@ class PubFigPage(Page):
                       "Arial, consistent line widths and palettes; 600 dpi TIFF (LZW) / PNG, vector SVG / PDF and an English "
                       "caption, or an Origin project (.opju)."))
         names = {"xanes": T("归一化 XANES", "Normalized XANES"), "deriv": T("XANES 导数", "XANES derivative"), "chik": "kⁿχ(k)",
-                 "chir": "|χ(R)|", "trend": T("趋势图", "Trend")}
+                 "chir": "|χ(R)|", "wavelet": T("小波变换", "Wavelet"), "trend": T("趋势图", "Trend")}
         sizes = {"单栏 85 mm": T("单栏 85 mm", "Single column 85 mm"), "1.5 栏 120 mm": T("1.5 栏 120 mm", "1.5 column 120 mm"),
                  "双栏 178 mm": T("双栏 178 mm", "Double column 178 mm"), "汇报 16:9": T("汇报 16:9", "Slide 16:9")}
         ctl = Card()
@@ -238,6 +238,8 @@ class PubFigPage(Page):
             k_ = "chir"
         if k_ == "trend":
             return self._build_trend(ctl, size, fmts, name, pal)
+        if k_ == "wavelet":
+            return self._build_wavelet(ctl, fmts, name)
         opt = {}
         need_chi = k_ in ("chik", "chir")
         cands = [k for k, g in S.groups.items() if (has_chi(g) if need_chi else hasattr(g, "flat"))]
@@ -325,9 +327,10 @@ class PubFigPage(Page):
                               tags=lambda: [k for k in order.value() if k in opt["sel"].value()])
         order.changed.connect(lambda *_: W.wait_cursor(render))
 
-    def _finish(self, ctl, size, fmts, name, k_, make, widgets, pre=None, tags=None):
+    def _finish(self, ctl, size, fmts, name, k_, make, widgets, pre=None, tags=None, origin_note=None):
         """预览、图注、保存与 Origin 导出（各种图共用）：make() → (fig, 英文图注) 或 None；widgets 变化时重画。返回 render。
-        tags() → 图中的样品（或模型）名，用于 Origin 工程的文件夹名与文件名（文件名 + 图的种类 + 样品；已有同名的加 _2、_3 …）。"""
+        tags() → 图中的样品（或模型）名，用于 Origin 工程的文件夹名与文件名（文件名 + 图的种类 + 样品；已有同名的加 _2、_3 …）。
+        origin_note：给了就把“导出 Origin 工程”按钮置灰并以它作提示（该图种的 Origin 导出尚未实现）。"""
         from xafsmith import pubfig as pf
         self.add(ctl)
         view = Card(T("预览", "Preview"))
@@ -439,12 +442,136 @@ class PubFigPage(Page):
             if r:
                 done(r)
         obtn.clicked.connect(origin)
+        if origin_note:
+            obtn.setEnabled(False)
+            obtn.setToolTip(origin_note)
         self.add(W.hbox(W.button(T("打开 output/figs/journal", "Open output/figs/journal"), icon_name="external",
-                                 slot=lambda: W.open_folder(paths.PUBFIGS)), None, obtn,
+                                 slot=lambda: W.open_folder(paths.PUBFIGS)), None,
+                        *([W.label(origin_note, "faint")] if origin_note else []), obtn,
                         W.button(T("保存到 output/figs/journal/", "Save to output/figs/journal/"), primary=True, icon_name="save", slot=save)))
         self.add(view)
         W.wait_cursor(render)
         return render
+
+    def _build_wavelet(self, ctl, fmts, name):
+        """H4：小波强度图（1–2 个谱）。矩阵来自 wavelet.compute（与小波页同一函数、同参数 → 同结果），按参数缓存、后台线程计算。
+        初值：本页状态 → 小波页状态 → defaults.WAVELET；配色只存在本页状态。"""
+        import numpy as np
+        from xafsmith import defaults, pubfig as pf, wavelet as xwav
+        S, st = self.S, self.state
+        D = defaults.WAVELET
+        cands = [k for k, g in S.groups.items() if has_chi(g)]
+        if not cands:
+            self.add(ctl)
+            self.add(Banner("info", T("先载入样品，并在“χ(k) 与 FT”中计算 χ(k)", "Load samples first and compute χ(k) under “χ(k) & FT”")))
+            return
+        wst = getattr(self.app, "pages", {}).get("wavelet")
+        wst = getattr(wst, "state", None) or {}
+
+        def init(key, wkey, dkey=None, default=None):
+            if key in st:
+                return st[key]
+            if wkey in wst and wst[wkey] not in (None, ""):
+                return wst[wkey]
+            return D[dkey] if dkey else default
+        s1v = init("wv_k", "k", default=cands[0])
+        s2v = init("wv_k2", "k2", default="")
+        sizes = {"auto": T("自动（1 个谱单栏，2 个双栏）", "Auto (single column for 1, double for 2)"),
+                 "单栏 85 mm": T("单栏 85 mm", "Single column 85 mm"), "1.5 栏 120 mm": T("1.5 栏 120 mm", "1.5 column 120 mm"),
+                 "双栏 178 mm": T("双栏 178 mm", "Double column 178 mm"), "汇报 16:9": T("汇报 16:9", "Slide 16:9")}
+        w = dict(k=W.combo(cands, s1v if s1v in cands else cands[0]),
+                 k2=W.combo([""] + cands, s2v if s2v in cands else "", fmt=lambda x: x or T("（无）", "(none)")),
+                 kind=W.combo(["Morlet", "Cauchy"], init("wv_kind", "kind", "kind")),
+                 kw=W.combo([1, 2, 3], init("wv_kw", "kw", "kweight")),
+                 eta=W.num(init("wv_eta", "eta", "eta"), 1, 30, 1), sig=W.num(init("wv_sig", "sig", "sigma"), 0.2, 5, 0.1),
+                 rmax=W.num(init("wv_rmax", "rmax", "rmax"), 2, 8, 0.5),
+                 cmap=W.combo(list(defaults.WAVELET_CMAPS), st.get("wv_cmap", "viridis"),
+                              fmt=lambda c: T("灰度", "Grayscale") if c == "gray" else c))
+        rev = W.check(T("反转配色", "Reverse colours"), st.get("wv_rev", False))
+        shared = W.check(T("两图共用色标", "Shared colour scale"), st.get("wv_shared", init("wv_shared", "same", default=False)))
+        mark = W.check(T("标出 R 区间极大值（+）", "Mark R-window maxima (+)"), st.get("wv_mark", False))
+        rng = W.text(init("wv_rng", "rng", "windows"), D["windows"])
+        size = W.combo(["auto"] + list(pf.SIZES), st.get("wv_size", "auto"), fmt=lambda s_: sizes.get(s_, s_))
+        ctl.add(W.fields((T("谱 1", "Spectrum 1"), w["k"]), (T("谱 2（可选）", "Spectrum 2 (optional)"), w["k2"]),
+                         (T("母小波", "Mother wavelet"), w["kind"]), (T("k 权重", "k-weight"), w["kw"]), cols=4))
+        ctl.add(W.fields(("η (Morlet)", w["eta"]), ("σ (Morlet)", w["sig"]), (T("显示 Rmax", "Display Rmax"), w["rmax"]),
+                         (T("配色", "Colour map"), w["cmap"]), cols=4))
+        ctl.add(W.hbox(rev, shared, mark, None))
+        ctl.add(W.fields((T("R 区间（Å，未相移校正；多个用 ; 分隔）", "R windows (Å, not phase-corrected; separate with ;)"), rng)))
+        ctl.add(W.fields((T("尺寸", "Size"), size), (T("格式", "Formats"), fmts), (T("文件名", "File name"), name)))
+        ctl.add(W.label(T("k 范围用到“χ(k) 与 FT”中的 kmax；参数含义见“小波变换”页的说明。比较两个样品时两图参数相同。",
+                          "The k range runs up to kmax under “χ(k) & FT”; see the Wavelet page for what the parameters mean. "
+                          "Both panels use identical parameters."), "faint"))
+        # 矩阵缓存：键 = (谱, 参数, χ 指纹)；页面对象在重建间保留
+        wv = self.__dict__.setdefault("_wv", dict(cache={}, render=None))
+
+        def two():
+            return bool(w["k2"].value()) and w["k2"].value() != w["k"].value()
+
+        def sync():
+            shared.setEnabled(two())
+            en = w["kind"].value() == "Morlet"
+            w["eta"].setEnabled(en)
+            w["sig"].setEnabled(en)
+
+        def params():
+            return dict(kind=w["kind"].value(), kweight=w["kw"].value(), rmax=w["rmax"].value(), eta=w["eta"].value(),
+                        sigma=w["sig"].value(), kmax=S.ft_par["kmax"])
+
+        def ckey(n, a):
+            g = S.groups[n]
+            return (n, tuple(sorted(a.items())), len(g.k), float(np.sum(g.chi)), float(np.sum(g.k)))
+
+        def make():
+            sync()
+            names = [w["k"].value()] + ([w["k2"].value()] if two() else [])
+            a = params()
+            keys = {n: ckey(n, a) for n in names}
+            missing = [n for n in names if keys[n] not in wv["cache"]]
+            if missing:
+                if not W.task_running("pubfig_wavelet"):
+                    spectra = [(n, np.array(S.groups[n].k, copy=True), np.array(S.groups[n].chi, copy=True)) for n in missing]
+
+                    def job():
+                        return {n: xwav.compute(k_, c_, **a) for n, k_, c_ in spectra}
+
+                    def done(res):
+                        for n, mat in res.items():
+                            wv["cache"][keys[n]] = mat
+                        if len(wv["cache"]) > 12:           # 只留最近的几份
+                            for old in list(wv["cache"])[:-12]:
+                                wv["cache"].pop(old, None)
+                        if wv["render"] is not None:
+                            W.wait_cursor(wv["render"])
+                    W.run_task(self, job, done, T("小波计算中…", "Computing wavelet…"), key="pubfig_wavelet")
+                return None
+            items = []
+            for n in names:
+                kk, rr, Wt = wv["cache"][keys[n]]
+                items.append(dict(k=kk, r=rr, W=Wt, label=S.groups[n].label))
+            pts = None
+            if mark.isChecked():
+                try:
+                    wins = pf.parse_windows(rng.text())
+                    pts = [pf.wavelet_maxima(d["k"], d["r"], d["W"], wins) for d in items]
+                except ValueError as ex:
+                    W.toast(self, str(ex), "warn")
+            return pf.wavelet_fig(items, size=None if size.value() == "auto" else size.value(), rmax=a["rmax"], kweight=a["kweight"],
+                                  cmap=w["cmap"].value(), reverse=rev.isChecked(), shared=shared.isChecked() and two(), maxima=pts,
+                                  kind=a["kind"], eta=a["eta"], sigma=a["sigma"])
+
+        def pre():
+            st.update(wv_k=w["k"].value(), wv_k2=w["k2"].value(), wv_kind=w["kind"].value(), wv_kw=w["kw"].value(),
+                      wv_eta=w["eta"].value(), wv_sig=w["sig"].value(), wv_rmax=w["rmax"].value(), wv_cmap=w["cmap"].value(),
+                      wv_rev=rev.isChecked(), wv_shared=shared.isChecked(), wv_mark=mark.isChecked(), wv_rng=rng.text(),
+                      wv_size=size.value())
+            if size.value() == "auto":              # 其他图种的尺寸下拉没有“自动”
+                st["size"] = "单栏 85 mm"
+        render = self._finish(ctl, size, fmts, name, "wavelet", make, list(w.values()) + [rev, shared, mark, size], pre,
+                              tags=lambda: [w["k"].value()] + ([w["k2"].value()] if two() else []),
+                              origin_note=T("小波图的 Origin 导出即将加入", "Origin export for wavelet figures is coming"))
+        wv["render"] = render
+        rng.editingFinished.connect(lambda: W.wait_cursor(render))
 
     def _build_trend(self, ctl, size, fmts, name, pal):
         """C2：趋势图——选一个联合拟合（缺省最近一个）、面板、路径、横轴标题；尺寸 / 配色 / 格式 / 文件名与其他图相同。"""
