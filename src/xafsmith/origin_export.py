@@ -136,7 +136,7 @@ def _contour_graph(cont, out_dir, book, ax, png):
     if W.shape != (len(r), len(k)):
         raise ValueError(f"小波矩阵形状 {W.shape} 与网格 ({len(r)}, {len(k)}) 不符 / wavelet matrix shape does not match the grid")
     csv = Path(out_dir) / f"{book}_matrix.csv"
-    np.savetxt(csv, W, delimiter=",")
+    np.savetxt(csv, W, delimiter=",", encoding="utf-8")
     return dict(type="contour", book=book, label=cont.get("label") or book, matrix_csv=str(csv.resolve()),
                 xymap=[k0, k1, r0, r1], levels=list(cont["levels"]), colors=list(cont["colors"]),
                 maxima=[list(p) for p in cont.get("maxima", [])],

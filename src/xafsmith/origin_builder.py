@@ -45,7 +45,7 @@ def _build_contour(g, op, st, font, fs, W, H, left, top):
     不用会弹对话框的 LabTalk（如 type -b）：隐藏的 Origin 会卡死。"""
     import numpy as np
     import pandas as pd
-    mat = np.loadtxt(g["matrix_csv"], delimiter=",", ndmin=2)
+    mat = np.loadtxt(g["matrix_csv"], delimiter=",", ndmin=2, encoding="utf-8")
     ms = op.new_sheet("m", lname=g["label"])
     ms.from_np(mat)
     ms.xymap = tuple(float(v) for v in g["xymap"])
